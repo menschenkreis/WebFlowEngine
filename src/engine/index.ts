@@ -4,7 +4,10 @@ export {
   DEPTH_MAP_PRESET_LIST,
   type DepthAnimationMeta,
   type DepthMapPresetMeta,
+  exportDepthSourceToPngDataUrl,
+  generateAutoDepthGridFromSource,
   renderDepthGridToCanvas,
+  renderDepthGridToPngDataUrl,
   renderDepthSourceToCanvas,
 } from './DepthMapPresets';
 export { FluidField2D } from './FluidField2D';
@@ -46,6 +49,7 @@ export type {
   LottieTriggerMode,
   PixelFontId,
   PresetDefinition,
+  RenderQuality,
   TextPaletteId,
   TextVoxelOptions,
   VoxelCloud,

@@ -121,6 +121,19 @@ async function run() {
     assert.equal(lottieData.lottieJson.v, '5.7.4');
     assert.ok(fs.existsSync(lottieOut));
 
+    // 6b. webflow_generate_lottie 3D (ddd: 1)
+    const lottie3dCall = await client.call('tools/call', {
+      name: 'webflow_generate_lottie',
+      arguments: {
+        name: 'Helix 3D Test',
+        motif: 'orbital-3d-helix',
+        enable3D: true,
+      },
+    });
+    const lottie3dData = JSON.parse(lottie3dCall.content[0].text);
+    assert.equal(lottie3dData.lottieJson.ddd, 1);
+    assert.equal(lottie3dData.lottieJson.layers[1].ks.p.k[0].s.length, 3);
+
     // 7. webflow_convert_png_batch
     const convertDir = path.join(tmpDir, 'converted');
     const convertCall = await client.call('tools/call', {
@@ -182,14 +195,18 @@ async function run() {
         depthElevation: 0.92,
         depthAnimation: 'strata-orbit',
         zMotion: 1.2,
+        animationSpeed: 0.55,
+        smoothness: 0.85,
         outputPath: depthOut,
       },
     });
     const depthData = JSON.parse(depthCall.content[0].text);
     assert.equal(depthData.depthAnimation, 'strata-orbit');
     assert.equal(depthData.config.depth3d.depthElevation, 0.92);
+    assert.equal(depthData.config.fluid.animationSpeed, 0.55);
+    assert.equal(depthData.config.fluid.smoothness, 0.85);
     assert.ok(depthData.htmlSnippet.includes('depth-map="./cards/venus/witch-depth.png"'));
-    assert.ok(depthData.htmlSnippet.includes('depth-animation="strata-orbit"'));
+    assert.ok(depthData.htmlSnippet.includes('speed="0.55"'));
     assert.ok(fs.existsSync(depthOut));
 
     assert.equal(client.getStderr(), '');

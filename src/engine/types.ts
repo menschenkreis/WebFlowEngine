@@ -17,6 +17,8 @@ export type DepthAnimationMode =
 
 export type DepthMapPresetId = 'none' | 'auto-3d' | 'orb-sphere' | 'z-ripple' | 'portal-stage';
 
+export type RenderQuality = 'auto' | 'high' | 'balanced';
+
 export interface DepthMapGrid {
   width: number;
   height: number;
@@ -130,6 +132,12 @@ export interface EngineSettings {
   depthAnimation: DepthAnimationMode;
   /** Amplitude multiplier for 3rd-dimension Z-axis wave/strata motion. */
   zMotion: number;
+  /** Master time scale across fluid waves, Z-motion, idle sway, and Lottie playback (0..2.5). */
+  animationSpeed: number;
+  /** Temporal & spatial smoothing factor reducing jitter on high-refresh displays (0..1). */
+  smoothness: number;
+  /** Adaptive precision mode ('auto' enables higher-res 64x64 float fluid on desktop GPUs). */
+  quality: RenderQuality;
 }
 
 export interface PresetDefinition {

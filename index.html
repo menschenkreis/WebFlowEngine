@@ -137,7 +137,7 @@
 
               <div class="drop-overlay" aria-hidden="true">
                 <div class="drop-overlay-card">
-                  <span>Release PNGs or Lottie .json to sculpt &amp; animate</span>
+                  <span>Release Color PNG + Depth PNG pair, or 3D Lottie .json</span>
                 </div>
               </div>
 
@@ -283,17 +283,53 @@
         </div>
 
         <div class="studio-body">
-          <!-- PNG Source & Backdrop Cutout -->
+          <!-- Paired Asset Workbench (Color PNG + Depth Map PNG + 3D Lottie) -->
           <section class="studio-group">
-            <h3 class="group-label">PNG Input</h3>
+            <h3 class="group-label">Asset Workbench</h3>
+
+            <div class="workbench-previews">
+              <div class="workbench-thumb-card">
+                <canvas
+                  id="color-asset-preview"
+                  width="72"
+                  height="72"
+                  class="depth-preview-canvas"
+                  aria-label="Active Color PNG preview"
+                ></canvas>
+                <span class="workbench-thumb-label">Color PNG</span>
+              </div>
+              <div class="workbench-thumb-card">
+                <canvas
+                  id="depth-map-preview"
+                  width="72"
+                  height="72"
+                  class="depth-preview-canvas"
+                  aria-label="Active 3D Depth Map preview"
+                ></canvas>
+                <span class="workbench-thumb-label">Depth PNG</span>
+              </div>
+            </div>
+
             <div class="studio-row-actions">
               <button type="button" id="btn-studio-upload" class="studio-btn studio-btn-primary">
-                Choose PNG / Image
+                Upload Color PNG
               </button>
-              <button type="button" id="btn-download-sample" class="studio-btn">
-                Download Sample PNG
+              <button type="button" id="btn-upload-depth-map" class="studio-btn">
+                Upload Depth PNG
+              </button>
+              <button type="button" id="btn-clear-depth-map" class="studio-btn">Clear Depth</button>
+              <input type="file" id="hidden-depth-input" accept="image/*" hidden />
+            </div>
+
+            <div class="workbench-export-grid">
+              <button type="button" id="btn-export-color-png" class="studio-btn">Save Color PNG</button>
+              <button type="button" id="btn-export-depth-png" class="studio-btn">Save Depth PNG</button>
+              <button type="button" id="btn-export-lottie-json" class="studio-btn">Save 3D Lottie .json</button>
+              <button type="button" id="btn-export-asset-kit" class="studio-btn studio-btn-primary">
+                Export Asset Kit
               </button>
             </div>
+
             <label class="toggle-row">
               <input type="checkbox" id="ctrl-auto-key" />
               <span>Auto-cutout solid backdrop</span>
@@ -353,23 +389,6 @@
           <section class="studio-group">
             <h3 class="group-label">3D Depth Map &amp; Z-Motion</h3>
 
-            <div class="depth-preview-row">
-              <canvas
-                id="depth-map-preview"
-                width="72"
-                height="72"
-                class="depth-preview-canvas"
-                aria-label="Active 3D depth map preview"
-              ></canvas>
-              <div class="depth-preview-actions">
-                <button type="button" id="btn-upload-depth-map" class="studio-btn studio-btn-primary">
-                  Upload Depth PNG
-                </button>
-                <button type="button" id="btn-clear-depth-map" class="studio-btn">Clear</button>
-              </div>
-              <input type="file" id="hidden-depth-input" accept="image/*" hidden />
-            </div>
-
             <div class="depth-mini-pills" id="depth-map-presets" role="group" aria-label="3D depth presets">
               <button type="button" class="morph-pill is-active" data-depth-preset="none">Classic 2.5D</button>
               <button type="button" class="morph-pill" data-depth-preset="auto-3d">Auto 3D</button>
@@ -407,11 +426,21 @@
 
           <!-- Fluid & Morph Dynamics -->
           <section class="studio-group">
-            <h3 class="group-label">Fluid &amp; Morph</h3>
+            <h3 class="group-label">Fluid, Speed &amp; Smoothness</h3>
 
             <label class="slider-row">
-              <span>Flow Speed <output id="out-speed">0.78</output></span>
-              <input type="range" id="ctrl-speed" min="0.0" max="1.6" step="0.02" value="0.78" />
+              <span>Animation Speed <output id="out-anim-speed">0.75×</output></span>
+              <input type="range" id="ctrl-anim-speed" min="0.0" max="2.0" step="0.05" value="0.75" />
+            </label>
+
+            <label class="slider-row">
+              <span>Smoothness <output id="out-smoothness">0.78</output></span>
+              <input type="range" id="ctrl-smoothness" min="0.0" max="1.0" step="0.05" value="0.78" />
+            </label>
+
+            <label class="slider-row">
+              <span>Flow Speed <output id="out-speed">0.68</output></span>
+              <input type="range" id="ctrl-speed" min="0.0" max="1.6" step="0.02" value="0.68" />
             </label>
 
             <label class="slider-row">

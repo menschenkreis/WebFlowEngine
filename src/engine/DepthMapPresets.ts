@@ -5,6 +5,7 @@ import type {
   DepthMapGrid,
   DepthMapPresetId,
   DepthMapSource,
+  ImageSource,
 } from './types';
 
 export interface DepthMapPresetMeta {
@@ -176,6 +177,190 @@ export async function renderDepthSourceToCanvas(
       depthValueToPreviewRGBA(v, d, i);
     }
     ctx.putImageData(img, 0, 0);
+  } finally {
+    loaded.cleanup?.();
+  }
+}
+
+/**
+ * Compute a smooth volumetric grayscale DepthMapGrid directly from a color image,
+ * suitable for exporting as a standalone `<voxel-art depth-map="...">` PNG asset.
+ */
+export async function generateAutoDepthGridFromSource(
+  source: ImageSource,
+  size = 192,
+  invert = false,
+): Promise<DepthMapGrid> {
+  const loaded = await loadDrawable(source);
+  try {
+    const aspect = loaded.width / Math.max(1, loaded.height);
+    const cols = aspect >= 1 ? size : Math.max(24, Math.round(size * aspect));
+    const rows = aspect >= 1 ? Math.max(24, Math.round(size / aspect)) : size;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols;
+    canvas.height = rows;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error('Could not acquire 2D context for auto depth export.');
+    }
+    ctx.drawImage(loaded.drawable, 0, 0, cols, rows);
+    const rgba = ctx.getImageData(0, 0, cols, rows).data;
+    const total = cols * rows;
+    const bufA = new Float32Array(total);
+    const bufB = new Float32Array(total);
+    const mask = new Uint8Array(total);
+    const invC = 1 / Math.max(1, cols - 1);
+    const invR = 1 / Math.max(1, rows - 1);
+
+    for (let y = 0; y < rows; y++) {
+      const ny = (y * invR - 0.5) * 2;
+      for (let x = 0; x < cols; x++) {
+        const idx = y * cols + x;
+        const o = idx * 4;
+        const a = rgba[o + 3] / 255;
+        if (a < 0.08) continue;
+        mask[idx] = 1;
+        const r = rgba[o] / 255;
+        const g = rgba[o + 1] / 255;
+        const b = rgba[o + 2] / 255;
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const sat = maxC > 0.001 ? (maxC - minC) / maxC : 0;
+        const nx = (x * invC - 0.5) * 2;
+        const dome = Math.max(0, 1 - (nx * nx + ny * ny) * 0.55);
+        const edge = Math.min(
+          1,
+          Math.min(x, cols - 1 - x, y, rows - 1 - y) / Math.max(3, Math.min(cols, rows) * 0.14),
+        );
+        bufA[idx] = Math.min(1, (0.42 * edge + 0.34 * lum + 0.1 * sat + 0.22 * dome) * a);
+      }
+    }
+
+    // Two masked blur passes for smooth sculptural gradients
+    for (let pass = 0; pass < 2; pass++) {
+      const src = pass === 0 ? bufA : bufB;
+      const dst = pass === 0 ? bufB : bufA;
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const idx = y * cols + x;
+          if (!mask[idx]) continue;
+          let sum = 0;
+          let w = 0;
+          for (let dy = -2; dy <= 2; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= rows) continue;
+            for (let dx = -2; dx <= 2; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= cols) continue;
+              const nIdx = yy * cols + xx;
+              if (mask[nIdx]) {
+                const weight = dx === 0 && dy === 0 ? 2 : 1;
+                sum += src[nIdx] * weight;
+                w += weight;
+              }
+            }
+          }
+          dst[idx] = w > 0 ? sum / w : src[idx];
+        }
+      }
+    }
+
+    if (invert) {
+      for (let i = 0; i < total; i++) {
+        if (mask[i]) bufA[i] = 1 - bufA[i];
+      }
+    }
+
+    return { width: cols, height: rows, values: bufA, min: 0, max: 1 };
+  } finally {
+    loaded.cleanup?.();
+  }
+}
+
+export function renderDepthGridToPngDataUrl(grid: DepthMapGrid, invert = false): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = grid.width;
+  canvas.height = grid.height;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(grid.width, grid.height);
+  const minVal = grid.min ?? 0;
+  const maxVal = grid.max ?? 1;
+  const span = Math.max(1e-5, maxVal - minVal);
+  const isByte = grid.values instanceof Uint8Array || grid.values instanceof Uint8ClampedArray;
+  const total = grid.width * grid.height;
+
+  for (let i = 0; i < total; i++) {
+    const raw = grid.values[i] ?? 0;
+    let norm = isByte ? raw / 255 : (raw - minVal) / span;
+    norm = Math.max(0, Math.min(1, norm));
+    if (invert) norm = 1 - norm;
+    const g = Math.round(norm * 255);
+    const o = i * 4;
+    img.data[o] = g;
+    img.data[o + 1] = g;
+    img.data[o + 2] = g;
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+export async function exportDepthSourceToPngDataUrl(
+  source: DepthMapSource | null,
+  colorFallback: ImageSource | null,
+  invert = false,
+  channel: DepthChannel = 'luma',
+  size = 256,
+): Promise<string> {
+  if (
+    source &&
+    typeof source === 'object' &&
+    'width' in source &&
+    'height' in source &&
+    'values' in source
+  ) {
+    return renderDepthGridToPngDataUrl(source as DepthMapGrid, invert);
+  }
+
+  if (!source && colorFallback) {
+    const autoGrid = await generateAutoDepthGridFromSource(colorFallback, size, invert);
+    return renderDepthGridToPngDataUrl(autoGrid, false);
+  }
+
+  if (!source) {
+    const dome = createProceduralDepthGrid('orb-sphere', size);
+    return renderDepthGridToPngDataUrl(dome, invert);
+  }
+
+  const loaded = await loadDrawable(source);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = loaded.width;
+    canvas.height = loaded.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(loaded.drawable, 0, 0);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i] / 255;
+      const g = d[i + 1] / 255;
+      const b = d[i + 2] / 255;
+      const a = d[i + 3] / 255;
+      let v = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (channel === 'r') v = r;
+      else if (channel === 'g') v = g;
+      else if (channel === 'b') v = b;
+      else if (channel === 'a') v = a;
+      if (invert) v = 1 - v;
+      const gray = Math.round(Math.max(0, Math.min(1, v)) * 255);
+      d[i] = gray;
+      d[i + 1] = gray;
+      d[i + 2] = gray;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
   } finally {
     loaded.cleanup?.();
   }

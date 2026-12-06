@@ -7,8 +7,16 @@ export interface KineticClip {
   subtitle: string;
   duration: number;
   fps?: number;
+  has3DPaths?: boolean;
   rawJson?: unknown;
-  render: (ctx: CanvasRenderingContext2D, size: number, progress: number, timeSec: number) => void;
+  exportLottie3DJson?: () => Record<string, unknown>;
+  render: (
+    ctx: CanvasRenderingContext2D,
+    size: number,
+    progress: number,
+    timeSec: number,
+    depthCtx?: CanvasRenderingContext2D,
+  ) => void;
 }
 
 export interface KeyframeNode<T extends number | number[]> {
@@ -205,19 +213,76 @@ function colorFromLottie(cProp: LottieProp | undefined, frame: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
-function applyLottieTransform(ctx: CanvasRenderingContext2D, ks: Record<string, LottieProp> | undefined, frame: number): number {
-  if (!ks) return 1;
-  const p = evalLottieProp(ks.p, frame, [0, 0]);
-  const a = evalLottieProp(ks.a, frame, [0, 0]);
-  const s = evalLottieProp(ks.s, frame, [100, 100]);
-  const r = evalLottieProp(ks.r, frame, [0])[0] ?? 0;
+interface Layer3DTransform {
+  px: number;
+  py: number;
+  pz: number;
+  sx: number;
+  sy: number;
+  rxRad: number;
+  ryRad: number;
+  rzRad: number;
+  ax: number;
+  ay: number;
+  opacity: number;
+}
+
+function evalLayer3DTransform(
+  ks: Record<string, LottieProp> | undefined,
+  frame: number,
+): Layer3DTransform {
+  if (!ks) {
+    return {
+      px: 0,
+      py: 0,
+      pz: 0,
+      sx: 1,
+      sy: 1,
+      rxRad: 0,
+      ryRad: 0,
+      rzRad: 0,
+      ax: 0,
+      ay: 0,
+      opacity: 1,
+    };
+  }
+  const p = evalLottieProp(ks.p, frame, [0, 0, 0]);
+  const a = evalLottieProp(ks.a, frame, [0, 0, 0]);
+  const s = evalLottieProp(ks.s, frame, [100, 100, 100]);
+  const rz = evalLottieProp(ks.rz ?? ks.r, frame, [0])[0] ?? 0;
+  const rx = evalLottieProp(ks.rx, frame, [0])[0] ?? 0;
+  const ry = evalLottieProp(ks.ry, frame, [0])[0] ?? 0;
   const o = evalLottieProp(ks.o, frame, [100])[0] ?? 100;
 
-  ctx.translate(p[0] ?? 0, p[1] ?? 0);
-  if (r !== 0) ctx.rotate((r * Math.PI) / 180);
-  ctx.scale((s[0] ?? 100) / 100, (s[1] ?? 100) / 100);
-  ctx.translate(-(a[0] ?? 0), -(a[1] ?? 0));
-  return Math.max(0, Math.min(1, o / 100));
+  return {
+    px: p[0] ?? 0,
+    py: p[1] ?? 0,
+    pz: p.length >= 3 ? (p[2] ?? 0) : 0,
+    sx: (s[0] ?? 100) / 100,
+    sy: (s[1] ?? 100) / 100,
+    rxRad: (rx * Math.PI) / 180,
+    ryRad: (ry * Math.PI) / 180,
+    rzRad: (rz * Math.PI) / 180,
+    ax: a[0] ?? 0,
+    ay: a[1] ?? 0,
+    opacity: Math.max(0, Math.min(1, o / 100)),
+  };
+}
+
+function applyLayer3DToContext(ctx: CanvasRenderingContext2D, tr: Layer3DTransform, perspScale: number): void {
+  ctx.translate(tr.px, tr.py);
+  if (tr.rzRad !== 0) ctx.rotate(tr.rzRad);
+  const foreshortenX = Math.cos(tr.ryRad);
+  const foreshortenY = Math.cos(tr.rxRad);
+  ctx.scale(tr.sx * perspScale * foreshortenX, tr.sy * perspScale * foreshortenY);
+  ctx.translate(-tr.ax, -tr.ay);
+}
+
+function applyLottieTransform(ctx: CanvasRenderingContext2D, ks: Record<string, LottieProp> | undefined, frame: number): number {
+  if (!ks) return 1;
+  const tr = evalLayer3DTransform(ks, frame);
+  applyLayer3DToContext(ctx, tr, 1);
+  return tr.opacity;
 }
 
 function traceShapeItem(
@@ -305,6 +370,7 @@ function renderShapeList(
   ctx: CanvasRenderingContext2D,
   items: Array<Record<string, unknown>>,
   frame: number,
+  depthGray?: number,
 ): void {
   const shapes: Array<Record<string, unknown>> = [];
   let fill: Record<string, unknown> | null = null;
@@ -318,7 +384,7 @@ function renderShapeList(
     if (ty === 'gr') {
       ctx.save();
       const subItems = (item.it as Array<Record<string, unknown>>) ?? [];
-      renderShapeList(ctx, subItems, frame);
+      renderShapeList(ctx, subItems, frame, depthGray);
       ctx.restore();
     } else if (ty === 'tr') {
       transformItem = item;
@@ -341,7 +407,9 @@ function renderShapeList(
   ctx.save();
   if (transformItem) {
     const op = applyLottieTransform(ctx, transformItem as unknown as Record<string, LottieProp>, frame);
-    ctx.globalAlpha *= op;
+    if (depthGray === undefined) {
+      ctx.globalAlpha *= op;
+    }
   }
 
   ctx.beginPath();
@@ -353,8 +421,12 @@ function renderShapeList(
   if (fill) {
     const fOp = (evalLottieProp(fill.o as LottieProp, frame, [100])[0] ?? 100) / 100;
     ctx.save();
-    ctx.globalAlpha *= fOp;
-    ctx.fillStyle = colorFromLottie(fill.c as LottieProp, frame);
+    if (depthGray !== undefined) {
+      ctx.fillStyle = `rgb(${depthGray}, ${depthGray}, ${depthGray})`;
+    } else {
+      ctx.globalAlpha *= fOp;
+      ctx.fillStyle = colorFromLottie(fill.c as LottieProp, frame);
+    }
     ctx.fill((fill.r as number) === 2 ? 'evenodd' : 'nonzero');
     ctx.restore();
   }
@@ -363,8 +435,12 @@ function renderShapeList(
     const sOp = (evalLottieProp(stroke.o as LottieProp, frame, [100])[0] ?? 100) / 100;
     const sw = evalLottieProp(stroke.w as LottieProp, frame, [4])[0] ?? 4;
     ctx.save();
-    ctx.globalAlpha *= sOp;
-    ctx.strokeStyle = colorFromLottie(stroke.c as LottieProp, frame);
+    if (depthGray !== undefined) {
+      ctx.strokeStyle = `rgb(${depthGray}, ${depthGray}, ${depthGray})`;
+    } else {
+      ctx.globalAlpha *= sOp;
+      ctx.strokeStyle = colorFromLottie(stroke.c as LottieProp, frame);
+    }
     ctx.lineWidth = Math.max(1.5, sw);
     ctx.lineCap = stroke.lc === 2 ? 'round' : stroke.lc === 3 ? 'square' : 'butt';
     ctx.lineJoin = stroke.lj === 2 ? 'round' : stroke.lj === 3 ? 'bevel' : 'miter';
@@ -381,9 +457,23 @@ function renderShapeList(
   ctx.restore();
 }
 
+function layerHas3DProps(layer: Record<string, unknown>): boolean {
+  if (layer.ddd === 1) return true;
+  const ks = layer.ks as Record<string, LottieProp> | undefined;
+  if (!ks) return false;
+  if (ks.rx || ks.ry) return true;
+  const p = ks.p?.k;
+  if (Array.isArray(p) && p.length >= 3 && typeof p[0] === 'number') return true;
+  if (Array.isArray(p) && p.length > 0 && typeof p[0] === 'object' && p[0] !== null) {
+    const first = p[0] as { s?: unknown };
+    if (Array.isArray(first.s) && first.s.length >= 3) return true;
+  }
+  return false;
+}
+
 /**
- * Parse a standard Bodymovin / Lottie `.json` animation into a `KineticClip`
- * renderable directly onto `LottieVoxelPlayer` -> `WebVoxelEngine`.
+ * Parse a standard Bodymovin / Lottie `.json` animation (2D or `ddd: 1` 3D `[x,y,z]` paths)
+ * into a `KineticClip` renderable onto `LottieVoxelPlayer` -> `WebVoxelEngine`.
  */
 export function parseLottieJson(raw: unknown, fallbackName = 'Lottie JSON'): KineticClip {
   if (!raw || typeof raw !== 'object') {
@@ -396,6 +486,7 @@ export function parseLottieJson(raw: unknown, fallbackName = 'Lottie JSON'): Kin
   const w = Number(doc.w) || 512;
   const h = Number(doc.h) || 512;
   const layers = Array.isArray(doc.layers) ? (doc.layers as Array<Record<string, unknown>>) : [];
+  const has3DPaths = doc.ddd === 1 || layers.some(layerHas3DProps);
 
   const duration = Math.max(0.6, (op - ip) / Math.max(1, fr));
   const label = typeof doc.nm === 'string' && doc.nm.trim() ? doc.nm.trim().slice(0, 20) : fallbackName;
@@ -403,49 +494,89 @@ export function parseLottieJson(raw: unknown, fallbackName = 'Lottie JSON'): Kin
   return {
     id: `lottie-${Date.now()}`,
     label,
-    subtitle: `${Math.round(w)}×${Math.round(h)} · ${Math.round(fr)}fps Lottie`,
+    subtitle: `${Math.round(w)}×${Math.round(h)} · ${Math.round(fr)}fps${has3DPaths ? ' · 3D Path' : ''} Lottie`,
     duration,
     fps: fr,
+    has3DPaths,
     rawJson: raw,
-    render(ctx, size, progress) {
+    exportLottie3DJson: () => raw as Record<string, unknown>,
+    render(ctx, size, progress, _timeSec, depthCtx) {
       const frame = ip + progress * (op - ip);
       const scale = size / Math.max(w, h);
       const ox = (size - w * scale) * 0.5;
       const oy = (size - h * scale) * 0.5;
 
-      ctx.save();
-      ctx.translate(ox, oy);
-      ctx.scale(scale, scale);
+      const drawOrder: Array<{
+        layer: Record<string, unknown>;
+        origIdx: number;
+        tr: Layer3DTransform;
+        zNorm: number;
+      }> = [];
 
-      // Render layers bottom-to-top (Lottie stores top layer first)
-      for (let i = layers.length - 1; i >= 0; i--) {
+      for (let i = 0; i < layers.length; i++) {
         const layer = layers[i];
         if (layer.hd || layer.ty !== 4) continue;
         const lIp = typeof layer.ip === 'number' ? layer.ip : ip;
         const lOp = typeof layer.op === 'number' ? layer.op : op;
         if (frame < lIp || frame > lOp) continue;
+        const tr = evalLayer3DTransform(layer.ks as Record<string, LottieProp>, frame);
+        const zNorm = Math.max(0.06, Math.min(0.98, 0.5 + tr.pz / 420));
+        drawOrder.push({ layer, origIdx: i, tr, zNorm });
+      }
+
+      // Sort back-to-front by live evaluated Z (farther layers behind, higher original index underneath)
+      drawOrder.sort((a, b) => {
+        if (Math.abs(a.tr.pz - b.tr.pz) > 0.5) return a.tr.pz - b.tr.pz;
+        return b.origIdx - a.origIdx;
+      });
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+      if (depthCtx) {
+        depthCtx.save();
+        depthCtx.translate(ox, oy);
+        depthCtx.scale(scale, scale);
+      }
+
+      for (const entry of drawOrder) {
+        const { layer, tr, zNorm } = entry;
+        const persp = has3DPaths ? Math.max(0.68, Math.min(1.36, 1 + (zNorm - 0.5) * 0.34)) : 1;
+        const shapes = Array.isArray(layer.shapes) ? (layer.shapes as Array<Record<string, unknown>>) : [];
 
         ctx.save();
-        const opVal = applyLottieTransform(ctx, layer.ks as Record<string, LottieProp>, frame);
-        ctx.globalAlpha *= opVal;
-        const shapes = Array.isArray(layer.shapes) ? (layer.shapes as Array<Record<string, unknown>>) : [];
+        applyLayer3DToContext(ctx, tr, persp);
+        ctx.globalAlpha *= tr.opacity;
         renderShapeList(ctx, shapes, frame);
         ctx.restore();
+
+        if (depthCtx && tr.opacity > 0.08) {
+          const depthGray = Math.round(zNorm * 255);
+          depthCtx.save();
+          applyLayer3DToContext(depthCtx, tr, persp);
+          renderShapeList(depthCtx, shapes, frame, depthGray);
+          depthCtx.restore();
+        }
       }
 
       ctx.restore();
+      if (depthCtx) {
+        depthCtx.restore();
+      }
     },
   };
 }
 
 /**
- * Drives a `KineticClip` or parsed Lottie `.json` at 60fps into a `VoxelEngine`
- * via zero-allocation live canvas streaming + motion-coupled fluid wakes.
+ * Drives a `KineticClip` or parsed Lottie `.json` at display refresh rate into `VoxelEngine`
+ * via zero-allocation live color + 3D Z-depth canvas streaming.
  */
 export class LottieVoxelPlayer {
   private engine: VoxelEngine;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private depthCanvas: HTMLCanvasElement;
+  private depthCtx: CanvasRenderingContext2D;
   private clip: KineticClip | null = null;
 
   private progress = 0;
@@ -467,6 +598,23 @@ export class LottieVoxelPlayer {
     this.canvas.width = 64;
     this.canvas.height = 64;
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+
+    this.depthCanvas = document.createElement('canvas');
+    this.depthCanvas.width = 64;
+    this.depthCanvas.height = 64;
+    this.depthCtx = this.depthCanvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  getColorCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
+  getDepthCanvas(): HTMLCanvasElement {
+    return this.depthCanvas;
+  }
+
+  hasActive3DDepth(): boolean {
+    return Boolean(this.clip?.has3DPaths);
   }
 
   get currentClip(): KineticClip | null {
@@ -612,10 +760,15 @@ export class LottieVoxelPlayer {
 
   renderCurrentFrame(force = false): void {
     if (!this.clip) return;
-    const targetSize = Math.max(28, Math.min(72, Math.round(this.engine.settings.resolution)));
+    const isHighResHost =
+      typeof navigator === 'undefined' ? true : (navigator.hardwareConcurrency ?? 4) >= 6;
+    const maxLive = this.engine.settings.quality === 'balanced' ? 72 : isHighResHost ? 96 : 72;
+    const targetSize = Math.max(32, Math.min(maxLive, Math.round(this.engine.settings.resolution)));
     if (this.canvas.width !== targetSize || this.canvas.height !== targetSize) {
       this.canvas.width = targetSize;
       this.canvas.height = targetSize;
+      this.depthCanvas.width = targetSize;
+      this.depthCanvas.height = targetSize;
       force = true;
     }
 
@@ -632,7 +785,13 @@ export class LottieVoxelPlayer {
 
     const ctx = this.ctx;
     ctx.clearRect(0, 0, targetSize, targetSize);
-    this.clip.render(ctx, targetSize, this.progress, this.elapsedSec);
-    this.engine.updateFromLiveCanvas(this.canvas, this.engine.settings.motionWake);
+    if (this.clip.has3DPaths) {
+      this.depthCtx.clearRect(0, 0, targetSize, targetSize);
+      this.clip.render(ctx, targetSize, this.progress, this.elapsedSec, this.depthCtx);
+      this.engine.updateFromLiveCanvas(this.canvas, this.engine.settings.motionWake, this.depthCanvas);
+    } else {
+      this.clip.render(ctx, targetSize, this.progress, this.elapsedSec);
+      this.engine.updateFromLiveCanvas(this.canvas, this.engine.settings.motionWake, null);
+    }
   }
 }

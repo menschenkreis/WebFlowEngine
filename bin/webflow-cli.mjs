@@ -81,6 +81,7 @@ try {
         secondaryHex: flags.secondary ?? '#e8bd7a',
         accentHex: flags.accent ?? '#8a5cff',
         durationSec: flags.duration ? Number(flags.duration) : 3.0,
+        enable3D: Boolean(flags['3d']) || flags.motif === 'orbital-3d-helix',
         outputPath: flags.out,
       });
       break;
@@ -102,6 +103,8 @@ try {
         preset: flags.preset ?? 'liquid-silk',
         shape: flags.shape ?? 'bevel',
         depthMode: flags['depth-mode'] ?? 'sculpt',
+        animationSpeed: flags.speed !== undefined ? Number(flags.speed) : 0.75,
+        smoothness: flags.smoothness !== undefined ? Number(flags.smoothness) : 0.78,
         outputPath: flags.out,
       });
       break;
@@ -118,6 +121,8 @@ try {
         preset: flags.preset ?? 'flowstate',
         shape: flags.shape ?? 'bevel',
         resolution: flags.res ? Number(flags.res) : 84,
+        animationSpeed: flags.speed !== undefined ? Number(flags.speed) : 0.75,
+        smoothness: flags.smoothness !== undefined ? Number(flags.smoothness) : 0.78,
         outputPath: flags.out,
       });
       break;

@@ -4,12 +4,13 @@ export interface FluidStepParams {
   viscosity: number;
   linger: number;
   vortexBias?: number;
+  smoothness?: number;
 }
 
 /**
- * Compact 48x48 2D Navier-Stokes + vorticity confinement + surface wave solver.
- * Runs cleanly on CPU Float32Arrays (< 0.35ms/frame) so every browser and mobile
- * GPU gets identical silky liquid dynamics without float-FBO portability quirks.
+ * Adaptive 2D Navier-Stokes + vorticity confinement + temporally smoothed surface wave solver.
+ * Scales cleanly up to 64x64 with RGBA16F float precision on desktop GPUs while staying
+ * dt-normalized across 60Hz/120Hz displays for calm, buttery motion without jitter.
  */
 export class FluidField2D {
   readonly size: number;
@@ -24,6 +25,10 @@ export class FluidField2D {
   private curl: Float32Array;
   private wave: Float32Array;
   private waveVel: Float32Array;
+  private outVx: Float32Array;
+  private outVy: Float32Array;
+  private outWave: Float32Array;
+  private outCurl: Float32Array;
   private time = 0;
 
   constructor(size = 48) {
@@ -38,6 +43,10 @@ export class FluidField2D {
     this.curl = new Float32Array(this.count);
     this.wave = new Float32Array(this.count);
     this.waveVel = new Float32Array(this.count);
+    this.outVx = new Float32Array(this.count);
+    this.outVy = new Float32Array(this.count);
+    this.outWave = new Float32Array(this.count);
+    this.outCurl = new Float32Array(this.count);
   }
 
   reset(): void {
@@ -50,6 +59,10 @@ export class FluidField2D {
     this.curl.fill(0);
     this.wave.fill(0);
     this.waveVel.fill(0);
+    this.outVx.fill(0);
+    this.outVy.fill(0);
+    this.outWave.fill(0);
+    this.outCurl.fill(0);
   }
 
   /** Inject directional pointer stir impulse + subtle surface wave at normalized [0..1] coords. */
@@ -153,18 +166,20 @@ export class FluidField2D {
   }
 
   step(dt: number, params: FluidStepParams): void {
-    const clampedDt = Math.min(0.033, Math.max(0.002, dt));
-    const timeStep = clampedDt * (0.45 + params.flowSpeed * 0.75);
+    if (dt <= 0.00001) return;
+    const clampedDt = Math.min(0.033, Math.max(0.0005, dt));
+    const timeStep = clampedDt * (0.38 + params.flowSpeed * 0.62);
     this.time += timeStep;
 
     // 1. Gentle silk-like laminar idle current + subtle orbital bias
     this.injectIdleFlow(timeStep, params.flowSpeed, params.vortexBias ?? 0);
 
-    // 2. Vorticity confinement (creates crisp curling eddies like flowstate)
+    // 2. Vorticity confinement (smooth curling eddies)
     this.applyVorticity(timeStep, params.swirl);
 
-    // 3. Semi-Lagrangian advection + viscous damping
-    const velDamp = Math.pow(0.28 + 0.69 * params.linger, clampedDt * 2.2) * (1.0 - params.viscosity * 0.035);
+    // 3. Semi-Lagrangian advection + dt-normalized viscous damping
+    const dampRate = (0.45 + params.viscosity * 1.45) * (1.28 - params.linger * 0.85);
+    const velDamp = Math.exp(-clampedDt * dampRate);
     this.advectVelocity(timeStep, velDamp);
 
     // 4. Incompressibility projection (6 Gauss-Seidel passes)
@@ -172,6 +187,18 @@ export class FluidField2D {
 
     // 5. Coupled 2D liquid elevation wave field
     this.stepWaveField(clampedDt, params.flowSpeed, params.linger);
+
+    // 6. Temporal EMA smoothing so high-refresh monitors & rapid impulses feel liquid, never twitchy
+    const smoothness = Math.max(0, Math.min(1, params.smoothness ?? 0.78));
+    const smoothRate = 2.6 + (1 - smoothness) * 14.0;
+    const alpha = 1 - Math.exp(-clampedDt * smoothRate);
+    const count = this.count;
+    for (let i = 0; i < count; i++) {
+      this.outVx[i] += (this.vx[i] - this.outVx[i]) * alpha;
+      this.outVy[i] += (this.vy[i] - this.outVy[i]) * alpha;
+      this.outWave[i] += (this.wave[i] - this.outWave[i]) * alpha;
+      this.outCurl[i] += (this.curl[i] - this.outCurl[i]) * alpha;
+    }
   }
 
   private injectIdleFlow(dt: number, flowSpeed: number, vortexBias: number): void {
@@ -337,9 +364,9 @@ export class FluidField2D {
     const N = this.size;
     const wave = this.wave;
     const vel = this.waveVel;
-    const tension = 11.5;
-    const damp = Math.pow(0.24 + 0.72 * linger, dt * 3.0);
-    const t = this.time;
+    const tension = 4.6;
+    const damp = Math.exp(-dt * (0.65 + (1 - linger) * 2.4));
+    const t = this.time * 0.55;
 
     for (let j = 1; j < N - 1; j++) {
       const row = j * N;
@@ -347,14 +374,14 @@ export class FluidField2D {
       for (let i = 1; i < N - 1; i++) {
         const idx = row + i;
         const lap = wave[idx - 1] + wave[idx + 1] + wave[idx - N] + wave[idx + N] - 4 * wave[idx];
-        // Subtle silk-wave harmonic breathing driven by fluid motion
+        // Calm silk-wave harmonic breathing driven by fluid motion
         const nx = i / (N - 1);
         const silk =
-          Math.sin(nx * 5.2 + ny * 3.8 + t * 1.4) *
-          Math.cos(ny * 4.5 - t * 1.1) *
+          Math.sin(nx * 4.4 + ny * 3.2 + t * 1.1) *
+          Math.cos(ny * 3.8 - t * 0.85) *
           flowSpeed *
-          0.18;
-        const accel = lap * tension + (silk - wave[idx]) * 1.85;
+          0.12;
+        const accel = lap * tension + (silk - wave[idx]) * 1.45;
         vel[idx] = (vel[idx] + accel * dt) * damp;
       }
     }
@@ -363,7 +390,7 @@ export class FluidField2D {
       const row = j * N;
       for (let i = 1; i < N - 1; i++) {
         const idx = row + i;
-        wave[idx] = Math.max(-1.6, Math.min(1.6, wave[idx] + vel[idx] * dt));
+        wave[idx] = Math.max(-1.4, Math.min(1.4, wave[idx] + vel[idx] * dt));
       }
     }
   }
@@ -380,26 +407,53 @@ export class FluidField2D {
   }
 
   /**
-   * Pack (vx, vy, wave, curl) into an RGBA8 buffer [0..255] with 128 = 0.0
-   * for zero-overhead GPU upload via gl.texSubImage2D + LINEAR sampling.
+   * Pack smoothed (vx, vy, wave, curl) into high-precision Float32 RGBA [0..1]
+   * centered at 0.5 for RGBA16F WebGL2 upload (eliminates 8-bit stair-stepping on slow silk waves).
    */
-  packToRGBA8(out: Uint8Array): void {
+  packToFloatRGBA(out: Float32Array): void {
     const count = this.count;
-    const vx = this.vx;
-    const vy = this.vy;
-    const wave = this.wave;
-    const curl = this.curl;
+    const vx = this.outVx;
+    const vy = this.outVy;
+    const wave = this.outWave;
+    const curl = this.outCurl;
+    const sVel = 78 / 255;
+    const sWave = 72 / 255;
+    const sCurl = 92 / 255;
 
     for (let i = 0; i < count; i++) {
       const o = i * 4;
-      const r = 128 + vx[i] * 78;
-      const g = 128 + vy[i] * 78;
-      const b = 128 + wave[i] * 72;
-      const a = 128 + curl[i] * 92;
-      out[o] = r < 0 ? 0 : r > 255 ? 255 : r | 0;
-      out[o + 1] = g < 0 ? 0 : g > 255 ? 255 : g | 0;
-      out[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b | 0;
-      out[o + 3] = a < 0 ? 0 : a > 255 ? 255 : a | 0;
+      const r = 0.5 + vx[i] * sVel;
+      const g = 0.5 + vy[i] * sVel;
+      const b = 0.5 + wave[i] * sWave;
+      const a = 0.5 + curl[i] * sCurl;
+      out[o] = r < 0 ? 0 : r > 1 ? 1 : r;
+      out[o + 1] = g < 0 ? 0 : g > 1 ? 1 : g;
+      out[o + 2] = b < 0 ? 0 : b > 1 ? 1 : b;
+      out[o + 3] = a < 0 ? 0 : a > 1 ? 1 : a;
+    }
+  }
+
+  /**
+   * Pack smoothed (vx, vy, wave, curl) into an RGBA8 buffer [0..255] with 128 = 0.0
+   * fallback when half-float texture upload is unavailable.
+   */
+  packToRGBA8(out: Uint8Array): void {
+    const count = this.count;
+    const vx = this.outVx;
+    const vy = this.outVy;
+    const wave = this.outWave;
+    const curl = this.outCurl;
+
+    for (let i = 0; i < count; i++) {
+      const o = i * 4;
+      const r = Math.round(128 + vx[i] * 78);
+      const g = Math.round(128 + vy[i] * 78);
+      const b = Math.round(128 + wave[i] * 72);
+      const a = Math.round(128 + curl[i] * 92);
+      out[o] = r < 0 ? 0 : r > 255 ? 255 : r;
+      out[o + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+      out[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      out[o + 3] = a < 0 ? 0 : a > 255 ? 255 : a;
     }
   }
 
@@ -428,9 +482,9 @@ export class FluidField2D {
     const w11 = sx * sy;
 
     return {
-      vx: this.vx[b00] * w00 + this.vx[b10] * w10 + this.vx[b01] * w01 + this.vx[b11] * w11,
-      vy: this.vy[b00] * w00 + this.vy[b10] * w10 + this.vy[b01] * w01 + this.vy[b11] * w11,
-      wave: this.wave[b00] * w00 + this.wave[b10] * w10 + this.wave[b01] * w01 + this.wave[b11] * w11,
+      vx: this.outVx[b00] * w00 + this.outVx[b10] * w10 + this.outVx[b01] * w01 + this.outVx[b11] * w11,
+      vy: this.outVy[b00] * w00 + this.outVy[b10] * w10 + this.outVy[b01] * w01 + this.outVy[b11] * w11,
+      wave: this.outWave[b00] * w00 + this.outWave[b10] * w10 + this.outWave[b01] * w01 + this.outWave[b11] * w11,
     };
   }
 }

@@ -1383,7 +1383,49 @@ input[type='range'] {
   }
 }
 
-/* 3D Depth Map Controls & Showcase */
+/* Studio Asset Workbench & 3D Depth Controls */
+.workbench-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.workbench-thumb-card {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 14px;
+  border: 1px solid var(--border-gilded);
+  background: rgba(16, 8, 24, 0.72);
+}
+
+.workbench-thumb-card .depth-preview-canvas {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+}
+
+.workbench-thumb-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-cream);
+  line-height: 1.2;
+}
+
+.workbench-export-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.42rem;
+}
+
+.workbench-export-grid .studio-btn {
+  width: 100%;
+  text-align: center;
+  padding: 0.42rem 0.5rem;
+  font-size: 0.74rem;
+}
+
 .depth-preview-row {
   display: flex;
   align-items: center;

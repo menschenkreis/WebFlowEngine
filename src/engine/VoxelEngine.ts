@@ -202,6 +202,7 @@ interface GLResources {
   toColVbo: WebGLBuffer;
   toMetaVbo: WebGLBuffer;
   fluidTex: WebGLTexture;
+  useFloatFluidTex: boolean;
   moteVao: WebGLVertexArrayObject;
   moteVbo: WebGLBuffer;
   moteColVbo: WebGLBuffer;
@@ -213,8 +214,9 @@ interface GLResources {
 }
 
 export class VoxelEngine {
-  readonly fluid = new FluidField2D(48);
-  private fluidBytes = new Uint8Array(48 * 48 * 4);
+  readonly fluid: FluidField2D;
+  private fluidBytes: Uint8Array;
+  private fluidFloats: Float32Array;
 
   settings: EngineSettings;
   paused = false;
@@ -266,12 +268,15 @@ export class VoxelEngine {
   private rotMat3 = new Float32Array(9);
 
   private glRes: GLResources | null = null;
+  private moteColorsDirty = false;
+  private needsStaticRender = false;
   private loadGeneration = 0;
   private liveFrameCallback: ((dt: number) => void) | null = null;
   private livePrevLum = new Float32Array(0);
   private liveLumBuf = new Float32Array(0);
   private liveMaskBuf = new Uint8Array(0);
   private liveHeightBuf = new Float32Array(0);
+  private liveSmoothHeight = new Float32Array(0);
   private liveGridCols = 0;
   private liveGridRows = 0;
   private liveAspect = 1;
@@ -286,8 +291,24 @@ export class VoxelEngine {
       : { ...DEFAULT_SETTINGS };
     this.settings = { ...base, ...initialSettings };
 
+    const isHighResHost =
+      typeof navigator === 'undefined' ? true : (navigator.hardwareConcurrency ?? 4) >= 6;
+    const fluidSize =
+      this.settings.quality === 'balanced'
+        ? 48
+        : this.settings.quality === 'high' || isHighResHost
+          ? 64
+          : 48;
+    this.fluid = new FluidField2D(fluidSize);
+    this.fluidBytes = new Uint8Array(this.fluid.count * 4);
+    this.fluidFloats = new Float32Array(this.fluid.count * 4);
+
     this.initViewMatrix();
     this.initMotes();
+  }
+
+  getCurrentSource(): ImageSource | null {
+    return this.currentSource;
   }
 
   private initViewMatrix(): void {
@@ -321,6 +342,25 @@ export class VoxelEngine {
     }
   }
 
+  setMotePalette(palette: Array<[number, number, number]>): void {
+    if (!palette.length) return;
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      const c = palette[i % palette.length];
+      const c3 = i * 3;
+      this.moteColors[c3] = c[0];
+      this.moteColors[c3 + 1] = c[1];
+      this.moteColors[c3 + 2] = c[2];
+    }
+    this.moteColorsDirty = true;
+    this.needsStaticRender = true;
+  }
+
+  consumeStaticRender(): boolean {
+    if (!this.needsStaticRender) return false;
+    this.needsStaticRender = false;
+    return true;
+  }
+
   getVoxelCount(): number {
     return this.instanceCount;
   }
@@ -346,10 +386,14 @@ export class VoxelEngine {
   }
 
   /**
-   * Stream a live 2D canvas (e.g., from LottieVoxelPlayer) directly into 2.5D voxels
-   * with zero per-frame typed-array allocation and motion-coupled Navier-Stokes wakes.
+   * Stream a live 2D canvas (e.g., from LottieVoxelPlayer) directly into 2.5D/3D voxels
+   * with temporal height smoothing, optional per-pixel 3D depth canvas, and calm fluid wakes.
    */
-  updateFromLiveCanvas(canvas: HTMLCanvasElement, motionWake = this.settings.motionWake): void {
+  updateFromLiveCanvas(
+    canvas: HTMLCanvasElement,
+    motionWake = this.settings.motionWake,
+    liveDepthCanvas?: HTMLCanvasElement | null,
+  ): void {
     const cols = canvas.width;
     const rows = canvas.height;
     if (cols < 2 || rows < 2) return;
@@ -359,11 +403,20 @@ export class VoxelEngine {
     const total = cols * rows;
     const rgba = ctx.getImageData(0, 0, cols, rows).data;
 
+    let pathDepthRgba: Uint8ClampedArray | null = null;
+    if (liveDepthCanvas && liveDepthCanvas.width === cols && liveDepthCanvas.height === rows) {
+      const dCtx = liveDepthCanvas.getContext('2d', { willReadFrequently: true });
+      if (dCtx) {
+        pathDepthRgba = dCtx.getImageData(0, 0, cols, rows).data;
+      }
+    }
+
     const dimsChanged = this.liveGridCols !== cols || this.liveGridRows !== rows;
     if (dimsChanged || this.liveLumBuf.length !== total) {
       this.liveLumBuf = new Float32Array(total);
       this.liveMaskBuf = new Uint8Array(total);
       this.liveHeightBuf = new Float32Array(total);
+      this.liveSmoothHeight = new Float32Array(total);
       this.livePrevLum = new Float32Array(total);
       this.liveGridCols = cols;
       this.liveGridRows = rows;
@@ -385,18 +438,21 @@ export class VoxelEngine {
         ? this.liveDepthGrid
         : null;
     const depthStrength = Math.max(0, Math.min(1, this.settings.depthMapStrength));
+    const smoothness = Math.max(0, Math.min(1, this.settings.smoothness));
+    const heightEma = 1 - Math.exp(-0.016 * (5.5 + (1 - smoothness) * 14.5));
 
     const lum = this.liveLumBuf;
     const mask = this.liveMaskBuf;
     const heights = this.liveHeightBuf;
+    const smoothHeights = this.liveSmoothHeight;
     const prevLum = this.livePrevLum;
 
     let activeCount = 0;
     const alphaThresh = 22;
-    const wakeGain = motionWake * 0.9;
-    const wakeStride = Math.max(2, Math.round(cols / 18));
+    const wakeGain = motionWake * 0.55;
+    const wakeStride = Math.max(2, Math.round(cols / 16));
 
-    // Pass 1: mask, luminance, relief height, and motion-wake detection
+    // Pass 1: mask, luminance, 3D depth/relief height, and smooth motion-wake detection
     for (let y = 0; y < rows; y++) {
       const row = y * cols;
       const vNorm = 1.0 - y / Math.max(1, rows - 1);
@@ -407,9 +463,10 @@ export class VoxelEngine {
         if (a < alphaThresh) {
           mask[idx] = 0;
           lum[idx] = 0;
-          if (!dimsChanged && wakeGain > 0.01 && prevLum[idx] > 0.2 && x % wakeStride === 0 && y % wakeStride === 0) {
+          smoothHeights[idx] *= 0.85;
+          if (!dimsChanged && wakeGain > 0.01 && prevLum[idx] > 0.25 && x % wakeStride === 0 && y % wakeStride === 0) {
             const uNorm = x / Math.max(1, cols - 1);
-            this.fluid.splat(uNorm, vNorm, (uNorm - 0.5) * 0.35, (vNorm - 0.5) * 0.35, 0.14, wakeGain * 0.32);
+            this.fluid.splat(uNorm, vNorm, (uNorm - 0.5) * 0.25, (vNorm - 0.5) * 0.25, 0.16, wakeGain * 0.24);
           }
           prevLum[idx] = 0;
           continue;
@@ -427,21 +484,34 @@ export class VoxelEngine {
         const minC = Math.min(r, g, b);
         const sat = maxC > 0.001 ? (maxC - minC) / maxC : 0;
 
-        // Edge cushion + bright embossed relief (blended with 3D depth map when present)
+        // Edge cushion + bright embossed relief (blended with 3D Lottie Z-path or external depth map)
         const edgeDist = Math.min(x, cols - 1 - x, y, rows - 1 - y);
         const edgeFactor = Math.min(1, edgeDist / 3.0);
         const baseH = Math.max(0.08, (0.32 * edgeFactor + 0.48 * l + 0.24 * sat) * aNorm);
-        heights[idx] = activeLiveDepth
-          ? Math.max(0.04, (baseH * (1 - depthStrength) + activeLiveDepth[idx] * depthStrength) * aNorm)
-          : baseH;
+        let targetH = baseH;
+        if (activeLiveDepth) {
+          targetH = Math.max(0.04, (baseH * (1 - depthStrength) + activeLiveDepth[idx] * depthStrength) * aNorm);
+        } else if (pathDepthRgba) {
+          let pd = pathDepthRgba[o] / 255;
+          if (this.settings.invertDepth) pd = 1 - pd;
+          targetH = Math.max(0.04, (baseH * 0.15 + pd * 0.85) * aNorm);
+        }
+
+        const smoothed = dimsChanged
+          ? targetH
+          : smoothHeights[idx] > 0.01
+            ? smoothHeights[idx] + (targetH - smoothHeights[idx]) * heightEma
+            : targetH;
+        smoothHeights[idx] = smoothed;
+        heights[idx] = smoothed;
 
         const energy = l * aNorm + 0.15 * aNorm;
         const delta = energy - prevLum[idx];
-        if (!dimsChanged && wakeGain > 0.01 && Math.abs(delta) > 0.14 && x % wakeStride === 0 && y % wakeStride === 0) {
+        if (!dimsChanged && wakeGain > 0.01 && Math.abs(delta) > 0.18 && x % wakeStride === 0 && y % wakeStride === 0) {
           const uNorm = x / Math.max(1, cols - 1);
-          const dirX = (uNorm - 0.5) * 0.45 + (delta > 0 ? 0.25 : -0.25);
-          const dirY = (vNorm - 0.5) * 0.45 + delta * 0.5;
-          this.fluid.splat(uNorm, vNorm, dirX, dirY, 0.15, Math.min(1.1, Math.abs(delta) * wakeGain * 0.75));
+          const dirX = (uNorm - 0.5) * 0.35 + (delta > 0 ? 0.18 : -0.18);
+          const dirY = (vNorm - 0.5) * 0.35 + delta * 0.35;
+          this.fluid.splat(uNorm, vNorm, dirX, dirY, 0.17, Math.min(0.75, Math.abs(delta) * wakeGain * 0.55));
         }
         prevLum[idx] = energy;
       }
@@ -530,6 +600,7 @@ export class VoxelEngine {
     if (this.glRes) {
       this.glRes.liveOnlyDirty = true;
     }
+    this.needsStaticRender = true;
 
     if (dimsChanged) {
       this.onStatsChange?.({ voxelCount: outIdx, cols, rows });
@@ -628,6 +699,7 @@ export class VoxelEngine {
     const def = FLOW_PRESETS[presetId];
     if (!def) return;
     this.settings = { ...this.settings, ...def.settings, preset: presetId };
+    this.needsStaticRender = true;
   }
 
   async setSettings(partial: Partial<EngineSettings>): Promise<void> {
@@ -643,6 +715,7 @@ export class VoxelEngine {
         partial.depthMapStrength !== this.settings.depthMapStrength);
 
     this.settings = { ...this.settings, ...partial };
+    this.needsStaticRender = true;
     if (
       this.liveFrameCallback &&
       (partial.invertDepth !== undefined || partial.depthChannel !== undefined)
@@ -839,6 +912,7 @@ export class VoxelEngine {
     if (this.glRes) {
       this.glRes.cloudDirty = true;
     }
+    this.needsStaticRender = true;
   }
 
   stir(u: number, v: number, du: number, dv: number): void {
@@ -848,7 +922,8 @@ export class VoxelEngine {
     const maxTilt = 0.42 + Math.min(0.24, this.settings.depthElevation * 0.16);
     this.targetTiltY = (u - 0.5) * maxTilt * this.settings.tiltStrength;
     this.targetTiltX = (v - 0.5) * maxTilt * this.settings.tiltStrength;
-    this.fluid.splat(u, v, du * 16.0, -dv * 16.0, 0.16, 1.1);
+    const gain = 11.5 - this.settings.smoothness * 3.5;
+    this.fluid.splat(u, v, du * gain, -dv * gain, 0.18, 0.92);
   }
 
   setVortexHold(active: boolean, u = 0.5, v = 0.5): void {
@@ -873,27 +948,30 @@ export class VoxelEngine {
   step(dt: number): void {
     if (this.paused) return;
     const clampedDt = Math.min(0.05, Math.max(0.001, dt));
-    this.time += clampedDt;
+    const speed = Math.max(0, Math.min(2.5, this.settings.animationSpeed));
+    const simDt = clampedDt * speed;
+    this.time += simDt;
 
-    if (this.liveFrameCallback) {
-      this.liveFrameCallback(clampedDt);
+    if (this.liveFrameCallback && simDt > 0.00001) {
+      this.liveFrameCallback(simDt);
     }
 
     if (this.vortexHolding && this.settings.interactive) {
-      this.fluid.vortex(this.pointerU, 1.0 - this.pointerV, 0.3, 1.65 * clampedDt * 18.0);
+      this.fluid.vortex(this.pointerU, 1.0 - this.pointerV, 0.3, 1.45 * clampedDt * 14.0);
     }
 
-    this.fluid.step(clampedDt, {
+    this.fluid.step(simDt, {
       flowSpeed: this.settings.flowSpeed,
       swirl: this.settings.swirl,
       viscosity: this.settings.viscosity,
       linger: this.settings.linger,
-      vortexBias: this.settings.preset === 'vortex' ? 0.95 : 0.0,
+      vortexBias: this.settings.preset === 'vortex' ? 0.85 : 0.0,
+      smoothness: this.settings.smoothness,
     });
 
     if (this.morphActive) {
       const dur = Math.max(0.25, this.settings.morphDuration);
-      this.morphProgress += clampedDt / dur;
+      this.morphProgress += (clampedDt * Math.max(0.25, speed)) / dur;
       if (this.morphProgress >= 1.0) {
         this.morphProgress = 1.0;
         this.morphActive = false;
@@ -901,36 +979,44 @@ export class VoxelEngine {
     }
 
     if (this.bloomPulse > 0) {
-      this.bloomPulse = Math.max(0, this.bloomPulse - clampedDt * 1.15);
+      this.bloomPulse = Math.max(0, this.bloomPulse - clampedDt * Math.max(0.3, speed) * 1.05);
     }
 
-    // Smooth damped 2.5D tilt
-    const tiltLerp = 1 - Math.exp(-clampedDt * 6.5);
+    // Smooth damped 2.5D/3D tilt (stays responsive even when ambient animationSpeed is slow)
+    const tiltRate = 3.0 + (1 - this.settings.smoothness) * 7.0;
+    const tiltLerp = 1 - Math.exp(-clampedDt * tiltRate);
     this.tiltX += (this.targetTiltX - this.tiltX) * tiltLerp;
     this.tiltY += (this.targetTiltY - this.tiltY) * tiltLerp;
 
     // Advect stardust motes along the fluid field
-    if (this.settings.stardust > 0.01) {
-      const speedMul = 0.22 * (0.4 + this.settings.flowSpeed * 0.7);
+    if (this.settings.stardust > 0.01 && simDt > 0.00001) {
+      const cloud = this.toCloud ?? this.fromCloud;
+      const aspectSrc = this.liveFrameCallback ? this.liveAspect : cloud ? cloud.aspect : 1;
+      const extY = aspectSrc > 1 ? 1.0 / aspectSrc : 1.0;
+      const boundY = Math.max(0.28, extY * 1.25);
+      const speedMul = 0.2 * (0.4 + this.settings.flowSpeed * 0.7);
       for (let i = 0; i < MOTE_COUNT; i++) {
         const m4 = i * 4;
         const v2 = i * 2;
         let x = this.moteData[m4];
         let y = this.moteData[m4 + 1];
+        if (y > boundY || y < -boundY) {
+          y = ((y % boundY) + boundY) % (boundY * 2) - boundY;
+        }
         const u = Math.max(0, Math.min(1, x * 0.45 + 0.5));
         const v = Math.max(0, Math.min(1, y * 0.45 + 0.5));
         const s = this.fluid.sample(u, v);
 
-        this.moteVel[v2] = this.moteVel[v2] * 0.92 + s.vx * speedMul * 0.08;
-        this.moteVel[v2 + 1] = this.moteVel[v2 + 1] * 0.92 + s.vy * speedMul * 0.08;
+        this.moteVel[v2] = this.moteVel[v2] * 0.94 + s.vx * speedMul * 0.06;
+        this.moteVel[v2 + 1] = this.moteVel[v2 + 1] * 0.94 + s.vy * speedMul * 0.06;
 
-        x += (this.moteVel[v2] + Math.sin(this.time * 0.45 + i) * 0.04) * clampedDt;
-        y += (this.moteVel[v2 + 1] + Math.cos(this.time * 0.38 + i * 1.7) * 0.04) * clampedDt;
+        x += (this.moteVel[v2] + Math.sin(this.time * 0.4 + i) * 0.032) * simDt;
+        y += (this.moteVel[v2 + 1] + Math.cos(this.time * 0.34 + i * 1.7) * 0.032) * simDt;
 
         if (x > 1.18) x = -1.18;
         else if (x < -1.18) x = 1.18;
-        if (y > 1.18) y = -1.18;
-        else if (y < -1.18) y = 1.18;
+        if (y > boundY) y = -boundY;
+        else if (y < -boundY) y = boundY;
 
         this.moteData[m4] = x;
         this.moteData[m4 + 1] = y;
@@ -985,24 +1071,46 @@ export class VoxelEngine {
 
     gl.bindVertexArray(null);
 
-    // Fluid 48x48 RGBA8 linear texture
+    // Fluid texture: prefer RGBA16F floating-point linear filtering on desktop GPUs for zero quantization
     gl.bindTexture(gl.TEXTURE_2D, fluidTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.fluidBytes.fill(128);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      this.fluid.size,
-      this.fluid.size,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      this.fluidBytes,
-    );
+    this.fluidFloats.fill(0.5);
+
+    let useFloatFluidTex = false;
+    if (this.settings.quality !== 'balanced') {
+      while (gl.getError() !== gl.NO_ERROR) {}
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA16F,
+        this.fluid.size,
+        this.fluid.size,
+        0,
+        gl.RGBA,
+        gl.FLOAT,
+        this.fluidFloats,
+      );
+      if (gl.getError() === gl.NO_ERROR) {
+        useFloatFluidTex = true;
+      }
+    }
+    if (!useFloatFluidTex) {
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        this.fluid.size,
+        this.fluid.size,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        this.fluidBytes,
+      );
+    }
 
     // Stardust motes VAO
     const moteVao = gl.createVertexArray()!;
@@ -1034,6 +1142,7 @@ export class VoxelEngine {
       toColVbo,
       toMetaVbo,
       fluidTex,
+      useFloatFluidTex,
       moteVao,
       moteVbo,
       moteColVbo,
@@ -1099,26 +1208,48 @@ export class VoxelEngine {
       res.liveOnlyDirty = false;
     }
 
-    // Upload fluid texture
-    this.fluid.packToRGBA8(this.fluidBytes);
+    // Upload fluid texture (RGBA16F when supported for jitter-free gradients)
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, res.fluidTex);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      this.fluid.size,
-      this.fluid.size,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      this.fluidBytes,
-    );
+    if (res.useFloatFluidTex) {
+      this.fluid.packToFloatRGBA(this.fluidFloats);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        this.fluid.size,
+        this.fluid.size,
+        gl.RGBA,
+        gl.FLOAT,
+        this.fluidFloats,
+      );
+    } else {
+      this.fluid.packToRGBA8(this.fluidBytes);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        this.fluid.size,
+        this.fluid.size,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        this.fluidBytes,
+      );
+    }
 
     const aspect = width / Math.max(1, height);
-    // Keep artwork comfortably framed inside any aspect ratio (wide banner, square card, or tall badge)
-    const fovRad = aspect < 1 ? (24 * Math.PI) / (180 * Math.max(0.55, aspect)) : (24 * Math.PI) / 180;
-    buildPerspectiveMatrix(Math.min(Math.PI * 0.42, fovRad), aspect, 0.5, 20.0, this.projMat);
+    const cloud = this.toCloud ?? this.fromCloud;
+    const aspectSrc = this.liveFrameCallback ? this.liveAspect : cloud ? cloud.aspect : 1;
+    const extX = aspectSrc < 1 ? aspectSrc : 1.0;
+    const extY = aspectSrc > 1 ? 1.0 / aspectSrc : 1.0;
+
+    // Auto-fit vertical FOV so wide wordmarks (~4.4:1) fill ~85% of the stage while square/portrait cards keep ~24deg
+    const margin = 1.18;
+    const needHalfH = Math.max(extY, extX / Math.max(0.2, aspect)) * margin;
+    const fovRad = Math.min(Math.PI * 0.44, 2 * Math.atan(needHalfH / 5.45));
+    buildPerspectiveMatrix(fovRad, aspect, 0.5, 20.0, this.projMat);
     multiplyMat4(this.projMat, this.viewMat, this.viewProjMat);
 
     // Subtle organic idle 2.5D/3D breathing tilt layered under pointer tilt
@@ -1126,11 +1257,6 @@ export class VoxelEngine {
     const idleTiltX = Math.sin(this.time * 0.55) * 0.032 * this.settings.flowAmplitude * depthSwayBoost;
     const idleTiltY = Math.cos(this.time * 0.42) * 0.045 * this.settings.flowAmplitude * depthSwayBoost;
     buildRotationMat3(this.tiltX + idleTiltX, this.tiltY + idleTiltY, this.rotMat3);
-
-    const cloud = this.toCloud ?? this.fromCloud;
-    const aspectSrc = this.liveFrameCallback ? this.liveAspect : cloud ? cloud.aspect : 1;
-    const extX = aspectSrc < 1 ? aspectSrc : 1.0;
-    const extY = aspectSrc > 1 ? 1.0 / aspectSrc : 1.0;
 
     // 1. Render instanced 2.5D voxels
     gl.useProgram(progs.voxelProg);
@@ -1167,6 +1293,11 @@ export class VoxelEngine {
       gl.depthMask(false);
       gl.useProgram(progs.moteProg);
       gl.bindVertexArray(res.moteVao);
+      if (this.moteColorsDirty) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, res.moteColVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.moteColors);
+        this.moteColorsDirty = false;
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, res.moteVbo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.moteData);
 

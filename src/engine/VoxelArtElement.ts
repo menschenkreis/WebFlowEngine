@@ -81,6 +81,8 @@ export class VoxelArtElement extends HTMLElement {
     'z-motion',
     'invert-depth',
     'depth-channel',
+    'speed',
+    'smoothness',
   ];
 
   readonly engine = new VoxelEngine();
@@ -135,6 +137,7 @@ export class VoxelArtElement extends HTMLElement {
     };
 
     this.engine.onStatsChange = (stats) => {
+      sharedVoxelStage.wake();
       this.dispatchEvent(new CustomEvent('voxelready', { detail: stats, bubbles: true }));
     };
   }
@@ -159,6 +162,7 @@ export class VoxelArtElement extends HTMLElement {
     this.resizeObs = null;
     this.intersectObs?.disconnect();
     this.intersectObs = null;
+    this.removeEventListener('contentvisibilityautostatechange', this.onContentVisibility);
     this.teardownPointerEvents();
   }
 
@@ -208,6 +212,7 @@ export class VoxelArtElement extends HTMLElement {
       }
       case 'paused':
         this.engine.paused = this.hasAttribute('paused');
+        if (!this.engine.paused) sharedVoxelStage.wake();
         break;
       case 'interactive':
         void this.engine.setSettings({ interactive: newVal !== 'false' });
@@ -310,6 +315,20 @@ export class VoxelArtElement extends HTMLElement {
           void this.engine.setSettings({ depthChannel: newVal as DepthChannel });
         }
         break;
+      case 'speed': {
+        const sp = Number(newVal);
+        if (Number.isFinite(sp)) {
+          void this.engine.setSettings({ animationSpeed: sp });
+        }
+        break;
+      }
+      case 'smoothness': {
+        const sm = Number(newVal);
+        if (Number.isFinite(sm)) {
+          void this.engine.setSettings({ smoothness: sm });
+        }
+        break;
+      }
     }
   }
 
@@ -341,6 +360,14 @@ export class VoxelArtElement extends HTMLElement {
     if (this.hasAttribute('invert-depth')) partial.invertDepth = true;
     const depthChannel = this.getAttribute('depth-channel') as DepthChannel | null;
     if (depthChannel) partial.depthChannel = depthChannel;
+    const speedAttr = this.getAttribute('speed');
+    if (speedAttr && Number.isFinite(Number(speedAttr))) {
+      partial.animationSpeed = Number(speedAttr);
+    }
+    const smoothAttr = this.getAttribute('smoothness');
+    if (smoothAttr && Number.isFinite(Number(smoothAttr))) {
+      partial.smoothness = Number(smoothAttr);
+    }
     this.engine.paused = this.hasAttribute('paused');
 
     this.engine.settings = { ...this.engine.settings, ...partial };
@@ -405,6 +432,12 @@ export class VoxelArtElement extends HTMLElement {
     }
   }
 
+  private onContentVisibility = (e: Event): void => {
+    const skipped = Boolean((e as Event & { skipped?: boolean }).skipped);
+    this.stageClient.isVisible = !skipped;
+    if (!skipped) sharedVoxelStage.wake();
+  };
+
   private setupObservers(): void {
     this.resizeObs = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -412,6 +445,7 @@ export class VoxelArtElement extends HTMLElement {
         if (width > 0 && height > 0) {
           this.logicalWidth = width;
           this.logicalHeight = height;
+          sharedVoxelStage.wake();
         }
       }
     });
@@ -421,11 +455,13 @@ export class VoxelArtElement extends HTMLElement {
       (entries) => {
         for (const entry of entries) {
           this.stageClient.isVisible = entry.isIntersecting;
+          if (entry.isIntersecting) sharedVoxelStage.wake();
         }
       },
       { rootMargin: '80px' },
     );
     this.intersectObs.observe(this);
+    this.addEventListener('contentvisibilityautostatechange', this.onContentVisibility);
   }
 
   private normalizedCoords(e: PointerEvent): { u: number; v: number } {
@@ -442,6 +478,7 @@ export class VoxelArtElement extends HTMLElement {
     this.lastPointerU = u;
     this.lastPointerV = v;
     this.engine.stir(u, v, du, dv);
+    sharedVoxelStage.wake();
   };
 
   private onPointerDown = (e: PointerEvent): void => {
@@ -451,6 +488,7 @@ export class VoxelArtElement extends HTMLElement {
     this.pointerDownTime = performance.now();
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
     this.engine.setVortexHold(true, u, v);
+    sharedVoxelStage.wake();
   };
 
   private onPointerUp = (e: PointerEvent): void => {
@@ -460,6 +498,7 @@ export class VoxelArtElement extends HTMLElement {
     this.engine.setVortexHold(false, u, v);
     if (heldMs < 260 && moved < 10) {
       this.engine.triggerBloom(u, v);
+      sharedVoxelStage.wake();
       if (this.kineticActive) {
         this.kinetic.triggerOnce();
       }
@@ -771,6 +810,7 @@ export class VoxelArtElement extends HTMLElement {
   morphTo(source: ImageSource, durationSec?: number): Promise<void> {
     this.textValue = null;
     this.clearKineticClip();
+    sharedVoxelStage.wake();
     return this.engine.morphTo(source, durationSec);
   }
 
@@ -782,6 +822,7 @@ export class VoxelArtElement extends HTMLElement {
 
   triggerBloom(u = 0.5, v = 0.5): void {
     this.engine.triggerBloom(u, v);
+    sharedVoxelStage.wake();
   }
 
   pause(): void {
@@ -790,6 +831,7 @@ export class VoxelArtElement extends HTMLElement {
 
   play(): void {
     this.removeAttribute('paused');
+    sharedVoxelStage.wake();
   }
 
   async updateSettings(partial: Partial<EngineSettings>): Promise<void> {

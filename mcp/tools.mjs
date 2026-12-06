@@ -269,6 +269,7 @@ export function generateLottie({
   secondaryHex = '#e8bd7a',
   accentHex = '#8a5cff',
   durationSec = 3.0,
+  enable3D,
   outputPath,
 } = {}) {
   if (!name || typeof name !== 'string') {
@@ -278,6 +279,9 @@ export function generateLottie({
   const fr = 30;
   const op = Math.max(24, Math.round(durationSec * fr));
   const mid = Math.round(op * 0.5);
+  const q1 = Math.round(op * 0.25);
+  const q3 = Math.round(op * 0.75);
+  const is3D = Boolean(enable3D ?? motif === 'orbital-3d-helix');
   const cPrimary = hexToLottieRgba(primaryHex);
   const cSecondary = hexToLottieRgba(secondaryHex);
   const cAccent = hexToLottieRgba(accentHex);
@@ -294,28 +298,129 @@ export function generateLottie({
     k: [{ t: 0, s: [a], e: [b], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } }, { t: op, s: [b] }],
   });
 
-  const makeLayer = (nm, shapes, ks = {}) => ({
-    ddd: 0,
-    ty: 4,
-    nm,
-    sr: 1,
-    ks: {
-      p: ks.p ?? stat([256, 256]),
-      a: ks.a ?? stat([0, 0]),
-      s: ks.s ?? stat([100, 100]),
-      r: ks.r ?? stat(0),
+  const makeLayer = (nm, shapes, ks = {}) => {
+    const zVal = typeof ks.pz === 'number' ? ks.pz : is3D ? 110 : 0;
+    const layerKs = {
+      p: ks.p ?? stat(is3D ? [256, 256, zVal] : [256, 256]),
+      a: ks.a ?? stat(is3D ? [0, 0, 0] : [0, 0]),
+      s: ks.s ?? stat(is3D ? [100, 100, 100] : [100, 100]),
       o: ks.o ?? stat(100),
-    },
-    ao: 0,
-    shapes,
-    ip: 0,
-    op,
-    st: 0,
-  });
+    };
+    if (is3D) {
+      layerKs.rx = ks.rx ?? stat(0);
+      layerKs.ry = ks.ry ?? stat(0);
+      layerKs.rz = ks.rz ?? ks.r ?? stat(0);
+    } else {
+      layerKs.r = ks.r ?? stat(0);
+    }
+    return {
+      ddd: is3D ? 1 : 0,
+      ty: 4,
+      nm,
+      sr: 1,
+      ks: layerKs,
+      ao: 0,
+      shapes,
+      ip: 0,
+      op,
+      st: 0,
+    };
+  };
 
   const motifLayers = [];
 
-  if (motif === 'orb-orbit') {
+  if (motif === 'orbital-3d-helix') {
+    motifLayers.push(
+      makeLayer(
+        'Primary Moon 3D Orbit',
+        [
+          {
+            ty: 'gr',
+            nm: 'Moon3D',
+            it: [
+              { ty: 'el', p: stat([0, 0]), s: stat([64, 64]) },
+              { ty: 'fl', c: stat(cSecondary), o: stat(100), r: 1 },
+              { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+            ],
+          },
+        ],
+        {
+          p: {
+            a: 1,
+            k: [
+              kf(0, [256, 206, 175], [392, 232, 0]),
+              kf(q1, [392, 232, 0], [256, 294, -175]),
+              kf(mid, [256, 294, -175], [120, 232, 0]),
+              kf(q3, [120, 232, 0], [256, 206, 175]),
+              { t: op, s: [256, 206, 175] },
+            ],
+          },
+        },
+      ),
+      makeLayer(
+        'Secondary Orb 3D Orbit',
+        [
+          {
+            ty: 'gr',
+            nm: 'Orb3D',
+            it: [
+              { ty: 'el', p: stat([0, 0]), s: stat([48, 48]) },
+              { ty: 'fl', c: stat(cPrimary), o: stat(100), r: 1 },
+              { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+            ],
+          },
+        ],
+        {
+          p: {
+            a: 1,
+            k: [
+              kf(0, [256, 304, -165], [116, 256, 0]),
+              kf(q1, [116, 256, 0], [256, 212, 165]),
+              kf(mid, [256, 212, 165], [396, 256, 0]),
+              kf(q3, [396, 256, 0], [256, 304, -165]),
+              { t: op, s: [256, 304, -165] },
+            ],
+          },
+        },
+      ),
+      makeLayer(
+        'Tilted 3D Ring',
+        [
+          {
+            ty: 'gr',
+            nm: 'TiltRing',
+            it: [
+              { ty: 'el', p: stat([0, 0]), s: stat([290, 290]) },
+              { ty: 'st', c: stat(cIvory), w: stat(16), o: stat(100), lc: 2, lj: 2 },
+              { ty: 'tm', s: stat(0), e: loopScalar(64, 96), o: rotLoop(0, 360) },
+              { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+            ],
+          },
+        ],
+        {
+          pz: 20,
+          rx: loopScalar(48, 66),
+          ry: loopScalar(-24, 24),
+          rz: rotLoop(0, 360),
+        },
+      ),
+      makeLayer(
+        'Core Jewel',
+        [
+          {
+            ty: 'gr',
+            nm: 'Core',
+            it: [
+              { ty: 'el', p: stat([0, 0]), s: stat([132, 132]) },
+              { ty: 'fl', c: stat(cAccent), o: stat(100), r: 1 },
+              { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+            ],
+          },
+        ],
+        { pz: 10, s: loopVec([92, 92, 100], [108, 108, 100]) },
+      ),
+    );
+  } else if (motif === 'orb-orbit') {
     motifLayers.push(
       makeLayer('Orbiting Stars', [
         {
@@ -548,39 +653,47 @@ export function generateLottie({
     );
   }
 
-  const outerRing = makeLayer('Outer Trim Ring', [
-    {
-      ty: 'gr',
-      nm: 'OuterTrim',
-      it: [
-        { ty: 'el', p: stat([0, 0]), s: stat([398, 398]) },
-        { ty: 'st', c: stat(cSecondary), w: stat(16), o: stat(100), lc: 2, lj: 2 },
-        { ty: 'tm', s: stat(0), e: loopScalar(55, 98), o: rotLoop(0, 360) },
-        { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
-      ],
-    },
-  ]);
+  const outerRing = makeLayer(
+    'Outer Trim Ring',
+    [
+      {
+        ty: 'gr',
+        nm: 'OuterTrim',
+        it: [
+          { ty: 'el', p: stat([0, 0]), s: stat([398, 398]) },
+          { ty: 'st', c: stat(cSecondary), w: stat(16), o: stat(100), lc: 2, lj: 2 },
+          { ty: 'tm', s: stat(0), e: loopScalar(55, 98), o: rotLoop(0, 360) },
+          { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+        ],
+      },
+    ],
+    { pz: 45 },
+  );
 
-  const bgDisc = makeLayer('Backdrop Disc', [
-    {
-      ty: 'gr',
-      nm: 'Disc',
-      it: [
-        { ty: 'el', p: stat([0, 0]), s: stat([372, 372]) },
-        { ty: 'fl', c: stat(cPlum), o: stat(100), r: 1 },
-        { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
-      ],
-    },
-    {
-      ty: 'gr',
-      nm: 'TopStar',
-      it: [
-        { ty: 'sr', sy: 1, p: stat([142, -142]), pt: stat(4), or: stat(22), ir: stat(7), r: stat(0) },
-        { ty: 'fl', c: stat(cIvory), o: stat(100), r: 1 },
-        { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
-      ],
-    },
-  ]);
+  const bgDisc = makeLayer(
+    'Backdrop Disc',
+    [
+      {
+        ty: 'gr',
+        nm: 'Disc',
+        it: [
+          { ty: 'el', p: stat([0, 0]), s: stat([372, 372]) },
+          { ty: 'fl', c: stat(cPlum), o: stat(100), r: 1 },
+          { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+        ],
+      },
+      {
+        ty: 'gr',
+        nm: 'TopStar',
+        it: [
+          { ty: 'sr', sy: 1, p: stat([142, -142]), pt: stat(4), or: stat(22), ir: stat(7), r: stat(0) },
+          { ty: 'fl', c: stat(cIvory), o: stat(100), r: 1 },
+          { ty: 'tr', p: stat([0, 0]), a: stat([0, 0]), s: stat([100, 100]), r: stat(0), o: stat(100) },
+        ],
+      },
+    ],
+    { pz: -120 },
+  );
 
   const lottieJson = {
     v: '5.7.4',
@@ -590,7 +703,7 @@ export function generateLottie({
     w: 512,
     h: 512,
     nm: name,
-    ddd: 0,
+    ddd: is3D ? 1 : 0,
     assets: [],
     layers: [outerRing, ...motifLayers, bgDisc],
   };
@@ -604,6 +717,7 @@ export function generateLottie({
   return {
     name,
     motif,
+    enable3D: is3D,
     durationSec,
     ...(outputPath ? { outputPath: path.resolve(outputPath) } : {}),
     lottieJson,
@@ -870,6 +984,8 @@ export function renderTextConfig(options = {}) {
     preset = 'liquid-silk',
     shape = 'bevel',
     depthMode = 'sculpt',
+    animationSpeed = 0.75,
+    smoothness = 0.78,
     outputPath,
   } = options;
 
@@ -888,6 +1004,8 @@ export function renderTextConfig(options = {}) {
   const presetValues = PRESETS_CATALOG[preset] ?? PRESETS_CATALOG['liquid-silk'];
   const clampedScale = Math.max(1, Math.min(3, Math.round(Number(pixelScale) || 2)));
   const clampedSpacing = Math.max(0, Math.min(4, Math.round(Number(letterSpacing) ?? 1)));
+  const clampedSpeed = Math.max(0, Math.min(2.5, Number(animationSpeed) ?? 0.75));
+  const clampedSmooth = Math.max(0, Math.min(1, Number(smoothness) ?? 0.78));
   const normalizedText = String(text).replace(/\\n/g, '\n');
 
   const config = {
@@ -906,6 +1024,8 @@ export function renderTextConfig(options = {}) {
       autoKeyBackdrop: false,
     },
     fluid: {
+      animationSpeed: Number(clampedSpeed.toFixed(2)),
+      smoothness: Number(clampedSmooth.toFixed(2)),
       flowSpeed: presetValues.flowSpeed,
       flowAmplitude: presetValues.flowAmplitude,
       swirl: presetValues.swirl,
@@ -925,7 +1045,7 @@ export function renderTextConfig(options = {}) {
   };
 
   const escapedAttr = normalizedText.replace(/\n/g, '\\n').replace(/"/g, '&quot;');
-  const htmlSnippet = `<voxel-art text="${escapedAttr}" font="${font}" palette="${palette}" pixel-scale="${clampedScale}" letter-spacing="${clampedSpacing}" preset="${preset}" shape="${shape}" depth-mode="${depthMode}"></voxel-art>`;
+  const htmlSnippet = `<voxel-art text="${escapedAttr}" font="${font}" palette="${palette}" pixel-scale="${clampedScale}" letter-spacing="${clampedSpacing}" preset="${preset}" shape="${shape}" depth-mode="${depthMode}" speed="${clampedSpeed.toFixed(2)}" smoothness="${clampedSmooth.toFixed(2)}"></voxel-art>`;
   const jsSnippet = `const el = document.querySelector('voxel-art');\nel.setText(${JSON.stringify(normalizedText)}, { font: '${font}', palette: '${palette}', pixelScale: ${clampedScale}, letterSpacing: ${clampedSpacing} });`;
 
   let resolvedOutputPath = null;
@@ -967,6 +1087,8 @@ export function renderDepthMapConfig(options = {}) {
     preset = 'flowstate',
     shape = 'bevel',
     resolution = 84,
+    animationSpeed = 0.75,
+    smoothness = 0.78,
     outputPath,
   } = options;
 
@@ -990,6 +1112,8 @@ export function renderDepthMapConfig(options = {}) {
   const clampedElev = Math.max(0, Math.min(1.5, Number(depthElevation) || 0.88));
   const clampedZMotion = Math.max(0, Math.min(2.2, Number(zMotion) || 1.0));
   const clampedRes = Math.max(24, Math.min(144, Math.round(Number(resolution) || 84)));
+  const clampedSpeed = Math.max(0, Math.min(2.5, Number(animationSpeed) ?? 0.75));
+  const clampedSmooth = Math.max(0, Math.min(1, Number(smoothness) ?? 0.78));
 
   const config = {
     engine: 'WebFlowEngine',
@@ -1007,6 +1131,8 @@ export function renderDepthMapConfig(options = {}) {
       autoKeyBackdrop: false,
     },
     fluid: {
+      animationSpeed: Number(clampedSpeed.toFixed(2)),
+      smoothness: Number(clampedSmooth.toFixed(2)),
       flowSpeed: presetValues.flowSpeed,
       flowAmplitude: presetValues.flowAmplitude,
       swirl: presetValues.swirl,
@@ -1031,7 +1157,7 @@ export function renderDepthMapConfig(options = {}) {
   const depthMapAttr = depthMap ? ` depth-map="${depthMap}"` : '';
   const invertAttr = invertDepth ? ' invert-depth' : '';
   const channelAttr = depthChannel !== 'luma' ? ` depth-channel="${depthChannel}"` : '';
-  const htmlSnippet = `<voxel-art src="${src}"${depthMapAttr} depth-mode="depth-map" depth-elevation="${clampedElev.toFixed(2)}" depth-animation="${depthAnimation}" z-motion="${clampedZMotion.toFixed(2)}"${invertAttr}${channelAttr} preset="${preset}" shape="${shape}" resolution="${clampedRes}"></voxel-art>`;
+  const htmlSnippet = `<voxel-art src="${src}"${depthMapAttr} depth-mode="depth-map" depth-elevation="${clampedElev.toFixed(2)}" depth-animation="${depthAnimation}" z-motion="${clampedZMotion.toFixed(2)}" speed="${clampedSpeed.toFixed(2)}" smoothness="${clampedSmooth.toFixed(2)}"${invertAttr}${channelAttr} preset="${preset}" shape="${shape}" resolution="${clampedRes}"></voxel-art>`;
 
   const jsSnippet = depthMap
     ? `const el = document.querySelector('voxel-art');\nawait el.loadWithDepthMap(${JSON.stringify(src)}, ${JSON.stringify(depthMap)});\nawait el.updateSettings({ depthElevation: ${clampedElev.toFixed(2)}, depthAnimation: '${depthAnimation}', zMotion: ${clampedZMotion.toFixed(2)} });`

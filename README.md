@@ -102,7 +102,7 @@ Or locally from a cloned repo:
 - `webflow_list_assets` — List all presets, shapes, depth modes, 28 Know Thyself cards, and 4 UI emblems
 - `webflow_get_asset_bundle` — Get config, PNG/Lottie JSON payload, and `<voxel-art>` HTML/JS snippets for any card or emblem
 - `webflow_convert_png_batch` — Rapidly optimize a folder/list of PNGs + generate configs, `manifest.json`, and carousel snippets
-- `webflow_generate_lottie` — Synthesize a Bodymovin v5.7.4 Lottie `.json` kinetic sigil (`orb-orbit`, `trim-ring`, `starburst`, `pulse-heart`, `wave-ribbon`, `crescent-moon`, `eclipse-halo`)
+- `webflow_generate_lottie` — Synthesize a Bodymovin v5.7.4 Lottie `.json` kinetic sigil (`orbital-3d-helix`, `orb-orbit`, `trim-ring`, `starburst`, `pulse-heart`, `wave-ribbon`, `crescent-moon`, `eclipse-halo`) with optional `ddd: 1` 3D `[x,y,z]` tracks
 - `webflow_export_handover` — Export `webflow-engine.js` + cards + Lotties + `manifest.json` + `HANDOVER.md` straight into another repo
 - `webflow_render_text_config` — Generate pixel-compatible 2.5D Voxel Text Scene JSON & `<voxel-art>` snippets (`oracle-serif`, `pixel-grotesk`, `arcade-bold`, `silkscreen`)
 - `webflow_depth_map_config` — Generate true 3D depth-map Scene JSON & `<voxel-art>` snippets (`parallax-wave`, `floating`, `z-ripple`, `strata-orbit`)
@@ -117,15 +117,20 @@ Or locally from a cloned repo:
 ```bash
 npm run export -- list --deck venus
 npm run export -- bundle witch
-npm run export -- lottie --name "Oracle Halo" --motif trim-ring --out ./halo.json
+npm run export -- lottie --name "Helix 3D" --motif orbital-3d-helix --3d --out ./helix-3d.json
 npm run export -- handover --pack know-thyself --out ../my-site/assets/webflow --base /assets/webflow
-npm run export -- text --text "KNOW\nTHYSELF" --font oracle-serif --palette oracle-gold
-npm run export -- depth --src ./cards/venus/witch.png --depth-map ./cards/venus/witch-depth.png --elevation 0.9 --anim parallax-wave
+npm run export -- text --text "KNOW\nTHYSELF" --font oracle-serif --palette oracle-gold --speed 0.75 --smoothness 0.78
+npm run export -- depth --src ./cards/venus/witch.png --depth-map ./cards/venus/witch-depth.png --elevation 0.9 --anim parallax-wave --speed 0.75
 ```
+
+### Adaptive Precision, Speed & Asset Workbench
+
+- **Silky 64×64 `RGBA16F` Fluid & Temporal Smoothing**: Desktop GPUs automatically upgrade to a 64×64 half-float fluid field with EMA temporal smoothing; tune master `speed` (`0.0`–`2.0×`) and `smoothness` (`0.0`–`1.0`) via attributes or Studio sliders.
+- **Paired Asset Workbench**: Drop a Color PNG + Depth PNG pair (`art.png` + `art-depth.png`) or 3D Lottie `.json` onto Studio, inspect side-by-side thumbnails, and export **Color PNG**, **Grayscale 3D Depth PNG**, **Bodymovin `ddd: 1` 3D Lottie `.json`**, or a complete Asset Kit.
 
 ### 3D Depth Maps & Z-Axis Animation
 
-Lift voxels out of the 2.5D plane into true 3D Z-space using any grayscale depth PNG, normalized `DepthMapGrid`, or procedural depth preset (`auto-3d`, `orb-sphere`, `z-ripple`, `portal-stage`) with Z-axis animation (`parallax-wave`, `floating`, `z-ripple`, `strata-orbit`):
+Lift voxels out of the 2.5D plane into true 3D Z-space using any grayscale depth PNG, normalized `DepthMapGrid`, `ddd: 1` 3D Lottie JSON, or procedural depth preset (`auto-3d`, `orb-sphere`, `z-ripple`, `portal-stage`) with Z-axis animation (`parallax-wave`, `floating`, `z-ripple`, `strata-orbit`):
 
 ```html
 <voxel-art
@@ -135,6 +140,8 @@ Lift voxels out of the 2.5D plane into true 3D Z-space using any grayscale depth
   depth-elevation="0.90"
   depth-animation="parallax-wave"
   z-motion="1.15"
+  speed="0.75"
+  smoothness="0.78"
   preset="flowstate"
 ></voxel-art>
 ```

@@ -85,55 +85,56 @@ void main() {
   float bloomDist = length(uv - uBloomCenter);
   float bloomRing = exp(-pow((bloomDist - (1.0 - uBloomPulse) * 0.65) * 7.5, 2.0)) * uBloomPulse;
 
-  // 3rd-dimension animation modes utilizing per-voxel Z depth strata
+  // 3rd-dimension animation modes utilizing per-voxel Z depth strata (spatially coherent, calm phase)
   float zMotion = clamp(uZMotion, 0.0, 2.2);
   float elev = clamp(uDepthElevation, 0.0, 1.5);
   float elevMix = clamp(elev, 0.0, 1.0);
-  float breath = sin(uTime * 1.35 + baseXY.x * 2.6 + baseXY.y * 2.1 + meta.z * 2.2) * (0.016 * amp);
+  float coherentOffset = meta.z * 0.24;
+  float breath = sin(uTime * 0.85 + baseXY.x * 2.1 + baseXY.y * 1.7 + coherentOffset) * (0.014 * amp);
 
-  float zAnim = fWave * 0.14 * amp + breath;
+  float zAnim = fWave * 0.13 * amp + breath;
   vec2 xyDepthOffset = vec2(0.0);
-  float bloomZBoost = bloomRing * 0.16;
+  float bloomZBoost = bloomRing * 0.15;
 
   if (uDepthAnimMode >= 0.5 && uDepthAnimMode < 1.5) {
-    // Floating 3D: out-of-phase buoyant suspension across Z depth strata
-    float phase = uTime * 1.3 + depthNorm * 4.6 + meta.z * 2.1;
-    zAnim = sin(phase) * (0.11 * zMotion) + fWave * (0.16 * amp * (0.4 + 0.6 * zMotion));
-    xyDepthOffset = vec2(cos(phase * 0.7), sin(phase * 0.85)) * (0.014 * (0.3 + depthNorm) * zMotion);
-    bloomZBoost = bloomRing * (0.20 + 0.16 * depthNorm);
+    // Floating 3D: calm out-of-phase buoyant suspension across Z depth strata
+    float phase = uTime * 0.85 + depthNorm * 3.8 + coherentOffset;
+    zAnim = sin(phase) * (0.095 * zMotion) + fWave * (0.14 * amp * (0.4 + 0.6 * zMotion));
+    xyDepthOffset = vec2(cos(phase * 0.7), sin(phase * 0.85)) * (0.011 * (0.3 + depthNorm) * zMotion);
+    bloomZBoost = bloomRing * (0.18 + 0.15 * depthNorm);
   } else if (uDepthAnimMode >= 1.5 && uDepthAnimMode < 2.5) {
     // Parallax Wave: 3D Navier-Stokes fluid wave traveling through Z depth strata
-    float strataWave = sin(uTime * 1.45 + baseXY.x * 2.5 - depthNorm * 3.6) * (0.065 * zMotion);
-    zAnim = fWave * (0.20 * amp * (0.45 + 0.55 * zMotion)) + fCurl * (0.12 * (depthNorm - 0.3) * zMotion) + strataWave + breath;
-    xyDepthOffset = fVel * (0.025 * amp * (depthNorm - 0.25) * zMotion);
-    bloomZBoost = bloomRing * (0.20 + 0.22 * depthNorm);
+    float strataWave = sin(uTime * 0.95 + baseXY.x * 2.2 - depthNorm * 3.2) * (0.055 * zMotion);
+    zAnim = fWave * (0.18 * amp * (0.45 + 0.55 * zMotion)) + fCurl * (0.09 * (depthNorm - 0.3) * zMotion) + strataWave + breath;
+    xyDepthOffset = fVel * (0.02 * amp * (depthNorm - 0.25) * zMotion);
+    bloomZBoost = bloomRing * (0.18 + 0.2 * depthNorm);
   } else if (uDepthAnimMode >= 2.5 && uDepthAnimMode < 3.5) {
-    // Z-Ripple Pulse: radial 3D pressure waves in Z + volumetric bloom lift
+    // Z-Ripple Pulse: smooth radial 3D pressure waves in Z + volumetric bloom lift
     float rDist = length(baseXY);
-    float pulse = sin(rDist * 5.2 - uTime * 2.4 + depthNorm * 3.1) * (0.14 * zMotion);
-    zAnim = pulse + fWave * (0.16 * amp);
-    bloomZBoost = bloomRing * (0.28 + 0.26 * depthNorm);
+    float pulse = sin(rDist * 4.4 - uTime * 1.5 + depthNorm * 2.8) * (0.12 * zMotion);
+    zAnim = pulse + fWave * (0.14 * amp);
+    bloomZBoost = bloomRing * (0.24 + 0.22 * depthNorm);
   } else if (uDepthAnimMode >= 3.5) {
     // Strata Orbit: foreground/midground/background layers orbital counter-glide in 3D space
-    float orbitAng = uTime * 1.05 + depthNorm * 3.14159;
+    float orbitAng = uTime * 0.72 + depthNorm * 3.14159;
     float stratum = (depthNorm - 0.45) * zMotion;
-    xyDepthOffset = vec2(cos(orbitAng), sin(orbitAng * 1.1)) * (0.055 * stratum);
-    zAnim = sin(orbitAng + baseXY.y * 1.8) * (0.12 * zMotion) + fWave * (0.15 * amp);
-    bloomZBoost = bloomRing * (0.22 + 0.20 * depthNorm);
+    xyDepthOffset = vec2(cos(orbitAng), sin(orbitAng * 1.1)) * (0.048 * stratum);
+    zAnim = sin(orbitAng + baseXY.y * 1.6) * (0.1 * zMotion) + fWave * (0.13 * amp);
+    bloomZBoost = bloomRing * (0.2 + 0.18 * depthNorm);
   }
 
-  vec2 liquidXY = baseXY + fVel * (0.045 * amp) + xyDepthOffset;
+  vec2 liquidXY = baseXY + fVel * (0.038 * amp) + xyDepthOffset;
 
   float cell = posZ.w;
-  float xyScale = cell * max(0.35, 1.0 - uGap) * (1.0 + arc * 0.22 + bloomRing * 0.14);
+  float xyScale = cell * max(0.35, 1.0 - uGap) * (1.0 + arc * 0.2 + bloomRing * 0.12);
   float zBase = (posZ.z - 0.35) * uDepthScale * elev * 0.78 + (zAnim + bloomZBoost + arcLift) * elevMix;
   float columnH = max(0.035, (posZ.z * uDepthScale + 0.03) * 0.34 + (zAnim + bloomZBoost + arcLift) * (1.0 - elevMix));
   float blockH = max(0.045, cell * 1.55 + posZ.z * 0.14 * uDepthScale + bloomRing * 0.08);
   float heightScale = mix(columnH, blockH, elevMix);
 
-  // Liquid surface tilt based on local velocity & curl so specular highlights ripple across the surface
-  float tiltX = clamp(-fVel.y * 0.22 * amp - fCurl * 0.10 * amp, -0.45, 0.45);
-  float tiltY = clamp(fVel.x * 0.22 * amp + fCurl * 0.10 * amp, -0.45, 0.45);
+  // Smooth liquid surface tilt based on velocity & curl so specular highlights glide across surfaces
+  float tiltX = clamp(-fVel.y * 0.16 * amp - fCurl * 0.07 * amp, -0.30, 0.30);
+  float tiltY = clamp(fVel.x * 0.16 * amp + fCurl * 0.07 * amp, -0.30, 0.30);
 
   vec3 localP = vec3(
     aVertPos.x * xyScale,

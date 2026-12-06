@@ -45,7 +45,10 @@ function stableSourceKey(source: ImageSource): string {
     return `img:${source.src.slice(0, 128)}:${source.naturalWidth}x${source.naturalHeight}`;
   }
   if (source instanceof HTMLCanvasElement) {
-    return `canvas:${source.width}x${source.height}`;
+    const vKey = source.dataset?.voxelKey;
+    return vKey
+      ? `canvas:${vKey}:${source.width}x${source.height}`
+      : `canvas:nocache:${Date.now()}:${Math.random()}`;
   }
   return `bitmap:${source.width}x${source.height}`;
 }
@@ -720,9 +723,10 @@ export async function voxelizeImage(
 ): Promise<VoxelCloud> {
   const opts: VoxelizerOptions = { ...DEFAULT_VOXELIZER_OPTIONS, ...partialOpts };
   const sKey = stableSourceKey(source);
+  const canCache = !sKey.startsWith('canvas:nocache:');
   const fullKey = `${sKey}::${optionsKey(opts)}`;
 
-  const cached = cloudCache.get(fullKey);
+  const cached = canCache ? cloudCache.get(fullKey) : undefined;
   if (cached) {
     // Refresh LRU order
     cloudCache.delete(fullKey);
@@ -744,11 +748,13 @@ export async function voxelizeImage(
       : null;
     const cloud = buildVoxelCloudFromGrid(grid, opts, sKey, externalDepth);
 
-    if (cloudCache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cloudCache.keys().next().value;
-      if (oldest !== undefined) cloudCache.delete(oldest);
+    if (canCache) {
+      if (cloudCache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = cloudCache.keys().next().value;
+        if (oldest !== undefined) cloudCache.delete(oldest);
+      }
+      cloudCache.set(fullKey, cloud);
     }
-    cloudCache.set(fullKey, cloud);
     return cloud;
   } finally {
     loaded.cleanup?.();

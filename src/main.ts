@@ -1,10 +1,11 @@
 import './styles/main.css';
-import { getLottieClips } from './artworks/lottieClips';
+import { create3DLottieDoc, getLottieClips } from './artworks/lottieClips';
 import { getMicroIcons, getOracleArtworks, type ArtworkAsset } from './artworks/oracleArtworks';
 import {
   createProceduralDepthGrid,
   type DepthAnimationMode,
   type DepthMapPresetId,
+  exportDepthSourceToPngDataUrl,
   type KineticClip,
   type LottieTriggerMode,
   parseLottieJson,
@@ -63,6 +64,7 @@ const textScaleSelect = document.getElementById('text-scale-select') as HTMLSele
 const textPhrasePills = document.getElementById('text-phrase-pills')!;
 const showcaseVoxelText = document.getElementById('showcase-voxel-text') as VoxelArtElement | null;
 const typographyCaption = document.getElementById('typography-caption');
+const colorAssetPreview = document.getElementById('color-asset-preview') as HTMLCanvasElement;
 const depthMapPreview = document.getElementById('depth-map-preview') as HTMLCanvasElement;
 const hiddenDepthInput = document.getElementById('hidden-depth-input') as HTMLInputElement;
 const ctrlDepthAnim = document.getElementById('ctrl-depth-anim') as HTMLSelectElement;
@@ -245,6 +247,8 @@ function buildSceneJson(): Record<string, unknown> {
       autoKeyBackdrop: s.autoKeyBackdrop,
     },
     fluid: {
+      animationSpeed: Number(s.animationSpeed.toFixed(2)),
+      smoothness: Number(s.smoothness.toFixed(2)),
       flowSpeed: Number(s.flowSpeed.toFixed(2)),
       flowAmplitude: Number(s.flowAmplitude.toFixed(2)),
       swirl: Number(s.swirl.toFixed(2)),
@@ -317,6 +321,14 @@ async function applySceneJsonText(rawText: string): Promise<void> {
     tiltStrength: typeof voxelCfg.tiltStrength === 'number' ? voxelCfg.tiltStrength : heroVoxel.engine.settings.tiltStrength,
     autoKeyBackdrop: typeof voxelCfg.autoKeyBackdrop === 'boolean' ? voxelCfg.autoKeyBackdrop : heroVoxel.engine.settings.autoKeyBackdrop,
     flowSpeed: typeof fluidCfg.flowSpeed === 'number' ? fluidCfg.flowSpeed : heroVoxel.engine.settings.flowSpeed,
+    animationSpeed:
+      typeof fluidCfg.animationSpeed === 'number'
+        ? fluidCfg.animationSpeed
+        : heroVoxel.engine.settings.animationSpeed,
+    smoothness:
+      typeof fluidCfg.smoothness === 'number'
+        ? fluidCfg.smoothness
+        : heroVoxel.engine.settings.smoothness,
     swirl: typeof fluidCfg.swirl === 'number' ? fluidCfg.swirl : heroVoxel.engine.settings.swirl,
     linger: typeof fluidCfg.linger === 'number' ? fluidCfg.linger : heroVoxel.engine.settings.linger,
     stardust: typeof fluidCfg.stardust === 'number' ? fluidCfg.stardust : heroVoxel.engine.settings.stardust,
@@ -460,7 +472,15 @@ function selectLottieClip(id: string): void {
     speed: spd,
     autoplay: trig === 'loop' || trig === 'ping-pong' ? !prefersReducedMotion : false,
   });
-  syncLottieUI();
+  if (clip.has3DPaths && heroVoxel.engine.settings.depthElevation < 0.08) {
+    void heroVoxel.updateSettings({ depthElevation: 0.84 }).then(() => {
+      syncStudioFromEngine();
+      syncLottieUI();
+    });
+  } else {
+    syncLottieUI();
+    syncAssetPreviews();
+  }
 }
 
 interface TextPhrasePreset {
@@ -700,8 +720,53 @@ async function applyHeroDepthPreset(
   syncStudioFromEngine();
 }
 
-function syncDepthPreview(): void {
+function syncColorAssetPreview(): void {
+  const ctx = colorAssetPreview.getContext('2d');
+  if (!ctx) return;
+  const w = colorAssetPreview.width;
+  const h = colorAssetPreview.height;
+
+  if (heroMode === 'lottie') {
+    const lc = heroVoxel.kineticPlayer.getColorCanvas();
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(lc, 0, 0, w, h);
+    return;
+  }
+
+  const src = heroVoxel.engine.getCurrentSource();
+  if (typeof src === 'string') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+    };
+    img.src = src;
+    return;
+  }
+
+  // Fallback for text mode or non-string source: mirror voxel stage thumbnail
+  ctx.clearRect(0, 0, w, h);
+  const stageCanvas = heroVoxel.shadowRoot?.querySelector('canvas');
+  if (stageCanvas) {
+    ctx.drawImage(stageCanvas, 0, 0, w, h);
+  }
+}
+
+function syncAssetPreviews(): void {
   const s = heroVoxel.engine.settings;
+  syncColorAssetPreview();
+
+  if (heroMode === 'lottie' && heroVoxel.kineticPlayer.hasActive3DDepth()) {
+    const dCanvas = heroVoxel.kineticPlayer.getDepthCanvas();
+    const dCtx = depthMapPreview.getContext('2d');
+    if (dCtx) {
+      dCtx.clearRect(0, 0, depthMapPreview.width, depthMapPreview.height);
+      dCtx.drawImage(dCanvas, 0, 0, depthMapPreview.width, depthMapPreview.height);
+    }
+    return;
+  }
+
   void renderDepthSourceToCanvas(
     heroVoxel.engine.getDepthMap(),
     depthMapPreview,
@@ -726,6 +791,12 @@ function syncStudioFromEngine(): void {
 
   (document.getElementById('ctrl-tilt') as HTMLInputElement).value = String(s.tiltStrength);
   document.getElementById('out-tilt')!.textContent = s.tiltStrength.toFixed(2);
+
+  (document.getElementById('ctrl-anim-speed') as HTMLInputElement).value = String(s.animationSpeed);
+  document.getElementById('out-anim-speed')!.textContent = `${s.animationSpeed.toFixed(2)}×`;
+
+  (document.getElementById('ctrl-smoothness') as HTMLInputElement).value = String(s.smoothness);
+  document.getElementById('out-smoothness')!.textContent = s.smoothness.toFixed(2);
 
   (document.getElementById('ctrl-speed') as HTMLInputElement).value = String(s.flowSpeed);
   document.getElementById('out-speed')!.textContent = s.flowSpeed.toFixed(2);
@@ -755,7 +826,7 @@ function syncStudioFromEngine(): void {
   document.querySelectorAll<HTMLButtonElement>('#depth-map-presets .morph-pill').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.depthPreset === activeDepthPreset);
   });
-  syncDepthPreview();
+  syncAssetPreviews();
 
   (document.getElementById('ctrl-depth-mode') as HTMLSelectElement).value = s.depthMode;
   (document.getElementById('ctrl-auto-key') as HTMLInputElement).checked = s.autoKeyBackdrop;
@@ -793,6 +864,35 @@ async function handleUploadedFiles(fileList: FileList | File[]): Promise<void> {
   if (validFiles.length === 0) {
     showToast('Please choose PNG/WebP/SVG/JPEG images or a Lottie .json file.');
     return;
+  }
+
+  // Smart paired detection: dropping e.g. hero.png + hero-depth.png binds both!
+  const depthRegex = /(depth|zmap|height|disp|bump)/i;
+  if (validFiles.length >= 2) {
+    const depthCandidate = validFiles.find((f) => depthRegex.test(f.name));
+    const colorCandidate = validFiles.find((f) => f !== depthCandidate);
+    if (depthCandidate && colorCandidate) {
+      const colorUrl = URL.createObjectURL(colorCandidate);
+      const depthUrl = URL.createObjectURL(depthCandidate);
+      const cleanName = colorCandidate.name.replace(/\.[^/.]+$/, '').slice(0, 18) || 'Custom PNG';
+      const item: ArtworkAsset = {
+        id: `upload-${Date.now()}-pair`,
+        label: cleanName,
+        archetype: 'Paired Color + Depth PNG',
+        pngUrl: colorUrl,
+      };
+      customUploads = [item, ...customUploads].slice(0, 5);
+      activeArtworkId = item.id;
+      activeDepthPreset = 'custom';
+      customDepthSourceLabel = depthCandidate.name;
+      renderArtworkPills();
+      if (heroMode !== 'png') setHeroMode('png');
+      await heroVoxel.updateSettings({ depthElevation: 0.88, depthMode: 'depth-map' });
+      await heroVoxel.loadWithDepthMap(colorUrl, depthUrl, true);
+      syncStudioFromEngine();
+      showToast(`Paired Color + 3D Depth: ${cleanName}`);
+      return;
+    }
   }
 
   const added: ArtworkAsset[] = validFiles.map((file, idx) => {
@@ -1193,13 +1293,85 @@ function setupControls(): void {
     }
   });
 
-  // Download sample PNG
-  document.getElementById('btn-download-sample')!.addEventListener('click', () => {
-    const current = getAllArtworks().find((a) => a.id === activeArtworkId) ?? artworks[0];
+  // Workbench Exports: Separate Color PNG, Depth PNG, 3D Lottie JSON, or Complete Kit
+  const triggerDownload = (href: string, filename: string): void => {
     const a = document.createElement('a');
-    a.href = current.pngUrl;
-    a.download = `${current.id}.png`;
+    a.href = href;
+    a.download = filename;
     a.click();
+  };
+
+  const getActiveAssetSlug = (): string =>
+    heroMode === 'lottie' ? activeClipId : heroMode === 'text' ? 'voxel-text' : activeArtworkId;
+
+  const exportColorPng = (): void => {
+    const slug = getActiveAssetSlug();
+    if (heroMode === 'lottie') {
+      triggerDownload(heroVoxel.kineticPlayer.getColorCanvas().toDataURL('image/png'), `${slug}-color.png`);
+    } else if (heroMode === 'text') {
+      triggerDownload(heroVoxel.exportSnapshot(), `${slug}-color.png`);
+    } else {
+      const current = getAllArtworks().find((a) => a.id === activeArtworkId) ?? artworks[0];
+      triggerDownload(current.pngUrl, `${current.id}.png`);
+    }
+  };
+
+  const exportDepthPng = async (): Promise<void> => {
+    const slug = getActiveAssetSlug();
+    const s = heroVoxel.engine.settings;
+    if (heroMode === 'lottie' && heroVoxel.kineticPlayer.hasActive3DDepth()) {
+      triggerDownload(heroVoxel.kineticPlayer.getDepthCanvas().toDataURL('image/png'), `${slug}-depth.png`);
+      return;
+    }
+    const url = await exportDepthSourceToPngDataUrl(
+      heroVoxel.engine.getDepthMap(),
+      heroVoxel.engine.getCurrentSource(),
+      s.invertDepth,
+      s.depthChannel,
+      256,
+    );
+    triggerDownload(url, `${slug}-depth.png`);
+  };
+
+  const exportLottie3DFile = (): void => {
+    const clip = getAllClips().find((c) => c.id === activeClipId) ?? builtinClips[0];
+    const doc = clip.exportLottie3DJson?.() ?? create3DLottieDoc(clip.id);
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, `${clip.id}-3d-lottie.json`);
+    URL.revokeObjectURL(url);
+  };
+
+  document.getElementById('btn-export-color-png')!.addEventListener('click', () => {
+    exportColorPng();
+    showToast('Saved Color PNG');
+  });
+
+  document.getElementById('btn-export-depth-png')!.addEventListener('click', () => {
+    void exportDepthPng().then(() => showToast('Saved grayscale 3D Depth PNG'));
+  });
+
+  document.getElementById('btn-export-lottie-json')!.addEventListener('click', () => {
+    exportLottie3DFile();
+    showToast('Saved Bodymovin ddd:1 3D Lottie .json');
+  });
+
+  document.getElementById('btn-export-asset-kit')!.addEventListener('click', () => {
+    void (async () => {
+      const slug = getActiveAssetSlug();
+      exportColorPng();
+      await exportDepthPng();
+      const sceneBlob = new Blob([JSON.stringify(buildSceneJson(), null, 2)], {
+        type: 'application/json',
+      });
+      const sceneUrl = URL.createObjectURL(sceneBlob);
+      triggerDownload(sceneUrl, `${slug}-webflow.json`);
+      URL.revokeObjectURL(sceneUrl);
+      if (heroMode === 'lottie') {
+        exportLottie3DFile();
+      }
+      showToast('Exported Color PNG + Depth PNG + Scene JSON kit');
+    })();
   });
 
   // Auto-key toggle
@@ -1265,7 +1437,7 @@ function setupControls(): void {
 
   ctrlInvertDepth.addEventListener('change', () => {
     void heroVoxel.updateSettings({ invertDepth: ctrlInvertDepth.checked }).then(() => {
-      syncDepthPreview();
+      syncAssetPreviews();
     });
   });
 
@@ -1290,6 +1462,8 @@ function setupControls(): void {
   bindSlider('ctrl-gap', 'out-gap', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ gap: v }));
   bindSlider('ctrl-spec', 'out-spec', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ specular: v }));
   bindSlider('ctrl-tilt', 'out-tilt', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ tiltStrength: v }));
+  bindSlider('ctrl-anim-speed', 'out-anim-speed', (v) => `${v.toFixed(2)}×`, (v) => void heroVoxel.updateSettings({ animationSpeed: v }));
+  bindSlider('ctrl-smoothness', 'out-smoothness', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ smoothness: v }));
   bindSlider('ctrl-speed', 'out-speed', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ flowSpeed: v }));
   bindSlider('ctrl-swirl', 'out-swirl', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ swirl: v }));
   bindSlider('ctrl-linger', 'out-linger', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ linger: v }));
@@ -1344,7 +1518,8 @@ function setupControls(): void {
       s.depthElevation > 0.05 || heroVoxel.engine.getDepthMap()
         ? ` depth-elevation="${s.depthElevation.toFixed(2)}" depth-animation="${s.depthAnimation}" z-motion="${s.zMotion.toFixed(2)}"${s.invertDepth ? ' invert-depth' : ''}${heroVoxel.engine.getDepthMap() ? ' depth-map="your-depth-map.png"' : ''}`
         : '';
-    const snippet = `<voxel-art ${sourcePart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${depthAttrs}${heroMode !== 'text' && s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
+    const calmAttrs = ` speed="${s.animationSpeed.toFixed(2)}" smoothness="${s.smoothness.toFixed(2)}"`;
+    const snippet = `<voxel-art ${sourcePart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${calmAttrs}${depthAttrs}${heroMode !== 'text' && s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
     const ok = await copyTextToClipboard(snippet);
     showToast(ok ? 'Copied <voxel-art> HTML snippet' : snippet);
   });
@@ -1835,6 +2010,7 @@ function setupKnowThyselfGallery(): void {
 heroVoxel.addEventListener('voxelready', (e: Event) => {
   const detail = (e as CustomEvent<{ voxelCount: number; cols: number; rows: number }>).detail;
   voxelStats.textContent = `${detail.voxelCount.toLocaleString()} voxels · ${detail.cols}×${detail.rows} grid`;
+  syncColorAssetPreview();
 });
 
 heroVoxel.addEventListener('carouselchange', (e: Event) => {
@@ -1863,13 +2039,18 @@ heroVoxel.kineticPlayer.onProgress = () => {
   }
 };
 
+let lottiePreviewTick = 0;
 window.setInterval(() => {
   if (heroMode === 'png' && heroVoxel.carouselRunning) {
     carouselProgressFill.style.width = `${(heroVoxel.carouselProgress * 100).toFixed(1)}%`;
   } else if (heroMode === 'lottie') {
     const dims = heroVoxel.engine.getGridDimensions();
     if (dims.cols > 0) {
-      voxelStats.textContent = `${heroVoxel.engine.getVoxelCount().toLocaleString()} voxels · ${dims.cols}×${dims.rows} live Lottie`;
+      const tag3D = heroVoxel.kineticPlayer.hasActive3DDepth() ? ' · 3D Z-Path' : '';
+      voxelStats.textContent = `${heroVoxel.engine.getVoxelCount().toLocaleString()} voxels · ${dims.cols}×${dims.rows} live Lottie${tag3D}`;
+    }
+    if (!studioDrawer.hidden && ++lottiePreviewTick % 3 === 0) {
+      syncAssetPreviews();
     }
   }
 }, 80);
