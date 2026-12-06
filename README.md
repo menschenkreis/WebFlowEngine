@@ -68,6 +68,57 @@ el.loadLottieJson(lottieData, { trigger: 'hover', speed: 1.0 });
 
 Regenerate from source PNGs on macOS with `node scripts/generate-know-thyself-assets.mjs`.
 
+## MCP Server & Fast Agent Handover
+
+WebFlowEngine ships a **zero-dependency stdio MCP Server** (`mcp/server.mjs`), a standalone single-file ESM runtime (`dist-lib/webflow-engine.js`, ~24 KB gzip), and a fast CLI (`bin/webflow-cli.mjs`) so other coding agents can list, generate, convert, and drop assets straight into any site.
+
+### Connect via MCP (`mcpServers`)
+
+```json
+{
+  "mcpServers": {
+    "webflow": {
+      "command": "npx",
+      "args": ["-y", "github:menschenkreis/WebFlowEngine"]
+    }
+  }
+}
+```
+
+Or locally from a cloned repo:
+
+```json
+{
+  "mcpServers": {
+    "webflow": {
+      "command": "node",
+      "args": ["/path/to/WebFlowEngine/mcp/server.mjs"]
+    }
+  }
+}
+```
+
+### Available MCP Tools
+- `webflow_list_assets` — List all presets, shapes, depth modes, 28 Know Thyself cards, and 4 UI emblems
+- `webflow_get_asset_bundle` — Get config, PNG/Lottie JSON payload, and `<voxel-art>` HTML/JS snippets for any card or emblem
+- `webflow_convert_png_batch` — Rapidly optimize a folder/list of PNGs + generate configs, `manifest.json`, and carousel snippets
+- `webflow_generate_lottie` — Synthesize a Bodymovin v5.7.4 Lottie `.json` kinetic sigil (`orb-orbit`, `trim-ring`, `starburst`, `pulse-heart`, `wave-ribbon`, `crescent-moon`, `eclipse-halo`)
+- `webflow_export_handover` — Export `webflow-engine.js` + cards + Lotties + `manifest.json` + `HANDOVER.md` straight into another repo
+
+### Available MCP Resources
+- `webflow://manifest` (`application/json`)
+- `webflow://presets` (`application/json`)
+- `webflow://embed-guide` (`text/markdown`)
+
+### Fast CLI Usage
+
+```bash
+npm run export -- list --deck venus
+npm run export -- bundle witch
+npm run export -- lottie --name "Oracle Halo" --motif trim-ring --out ./halo.json
+npm run export -- handover --pack know-thyself --out ../my-site/assets/webflow --base /assets/webflow
+```
+
 ## License
 
 MIT — see [LICENSE](./LICENSE).

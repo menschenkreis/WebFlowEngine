@@ -10,11 +10,26 @@
   },
   "homepage": "https://github.com/menschenkreis/WebFlowEngine",
   "type": "module",
+  "main": "./dist-lib/webflow-engine.js",
+  "module": "./dist-lib/webflow-engine.js",
+  "exports": {
+    ".": {
+      "import": "./dist-lib/webflow-engine.js"
+    }
+  },
+  "bin": {
+    "webflow-mcp": "./mcp/server.mjs",
+    "webflow-export": "./bin/webflow-cli.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:lib": "tsc --noEmit && vite build --config vite.lib.config.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "mcp": "node ./mcp/server.mjs",
+    "export": "node ./bin/webflow-cli.mjs",
+    "test:mcp": "node ./scripts/test-mcp.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

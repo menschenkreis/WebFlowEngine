@@ -971,9 +971,43 @@ function setupControls(): void {
     }
   });
 
+  document.getElementById('btn-copy-mcp-studio')!.addEventListener('click', async () => {
+    const mcpConfig = {
+      mcpServers: {
+        webflow: {
+          command: 'npx',
+          args: ['-y', 'github:menschenkreis/WebFlowEngine'],
+        },
+      },
+    };
+    const ok = await copyTextToClipboard(JSON.stringify(mcpConfig, null, 2));
+    showToast(ok ? 'Copied WebFlowEngine MCP config' : 'Copy failed');
+  });
+
   document.getElementById('btn-json-modal-copy')!.addEventListener('click', async () => {
     const ok = await copyTextToClipboard(jsonPreview.value);
     showToast(ok ? 'Copied WebFlowEngine JSON' : 'Select and copy from box');
+  });
+
+  document.getElementById('btn-json-modal-handover')!.addEventListener('click', async () => {
+    const s = heroVoxel.engine.settings;
+    const handover = [
+      '# WebFlowEngine Asset Handover',
+      '',
+      '1. Drop `webflow-engine.js` (or run MCP tool `webflow_export_handover`) into your target project.',
+      '2. Load `<script type="module" src="./webflow-engine.js"></script>` (auto-registers `<voxel-art>`).',
+      '3. Embed the element:',
+      '```html',
+      `<voxel-art src="./cards/venus/witch.png" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`,
+      '```',
+      '',
+      '## Scene / Animation JSON',
+      '```json',
+      jsonPreview.value,
+      '```',
+    ].join('\n');
+    const ok = await copyTextToClipboard(handover);
+    showToast(ok ? 'Copied Agent Handover bundle' : 'Copy failed');
   });
 
   document.getElementById('btn-json-modal-download')!.addEventListener('click', () => {

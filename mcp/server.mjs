@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+import readline from 'node:readline';
+import {
+  convertPngBatch,
+  EMBED_GUIDE_MD,
+  exportHandover,
+  generateLottie,
+  getAssetBundle,
+  listAssets,
+  PRESETS_CATALOG,
+  readManifest,
+} from './tools.mjs';
+
+const SERVER_INFO = {
+  name: 'webflow-engine-mcp',
+  version: '1.0.0',
+};
+
+const TOOL_DEFINITIONS = [
+  {
+    name: 'webflow_list_assets',
+    description:
+      'List all available WebFlowEngine presets, shapes, depth modes, Know Thyself tarot cards (28), and UI emblems (4).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deck: {
+          type: 'string',
+          enum: ['all', 'venus', 'mars', 'ui'],
+          description: 'Filter assets by deck or UI emblems (default: all).',
+        },
+      },
+    },
+  },
+  {
+    name: 'webflow_get_asset_bundle',
+    description:
+      'Fetch a complete self-contained handover bundle for one Know Thyself card or UI emblem (config, PNG path, Lottie JSON, and HTML/JS snippets).',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: {
+          type: 'string',
+          description: 'Archetype slug or emblem ID (e.g. "witch", "siren", "poet", "consulting-stars").',
+        },
+        includeLottie: {
+          type: 'boolean',
+          description: 'Include full Bodymovin Lottie JSON payload (default: true).',
+        },
+        baseUrl: {
+          type: 'string',
+          description: 'Base URL/path prefix for generated HTML/JS snippets (default: ".").',
+        },
+      },
+    },
+  },
+  {
+    name: 'webflow_convert_png_batch',
+    description:
+      'Rapidly convert 1 or more PNG/JPG/WebP images into web-optimized PNGs + WebFlowEngine configs + manifest.json + <voxel-art> carousel snippets.',
+    inputSchema: {
+      type: 'object',
+      required: ['outputDir'],
+      properties: {
+        inputDir: { type: 'string', description: 'Directory containing input PNG/JPG/WebP files.' },
+        files: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Explicit list of image file paths to convert (alternative to inputDir).',
+        },
+        outputDir: { type: 'string', description: 'Destination directory for converted assets.' },
+        maxDimension: { type: 'number', description: 'Max pixel width/height (default: 384).' },
+        preset: {
+          type: 'string',
+          enum: ['liquid-silk', 'flowstate', 'relief', 'vortex', 'calm'],
+          description: 'Motion preset (default: liquid-silk).',
+        },
+        shape: {
+          type: 'string',
+          enum: ['bevel', 'pill', 'tile', 'cube'],
+          description: 'Voxel geometry shape (default: bevel).',
+        },
+        depthMode: {
+          type: 'string',
+          enum: ['sculpt', 'luminance', 'chroma', 'layered', 'flat-bevel'],
+          description: '2.5D relief sculpting mode (default: sculpt).',
+        },
+        resolution: { type: 'number', description: 'Voxel grid resolution (default: 84).' },
+        autoKeyBackdrop: {
+          type: 'boolean',
+          description: 'Auto-cutout solid corner backgrounds (default: false).',
+        },
+        baseUrl: { type: 'string', description: 'Base URL prefix for generated snippets (default: ".").' },
+      },
+    },
+  },
+  {
+    name: 'webflow_generate_lottie',
+    description:
+      'Synthesize a valid Bodymovin v5.7.4 Lottie .json kinetic sigil in WebFlowEngine/Oracle style, ready for LottieVoxelPlayer or any Lottie player.',
+    inputSchema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        name: { type: 'string', description: 'Display name for the Lottie animation.' },
+        motif: {
+          type: 'string',
+          enum: [
+            'orb-orbit',
+            'trim-ring',
+            'starburst',
+            'pulse-heart',
+            'wave-ribbon',
+            'crescent-moon',
+            'eclipse-halo',
+          ],
+          description: 'Animated vector motif (default: trim-ring).',
+        },
+        primaryHex: { type: 'string', description: 'Primary hex color (default: #ff6549).' },
+        secondaryHex: { type: 'string', description: 'Secondary hex color (default: #e8bd7a).' },
+        accentHex: { type: 'string', description: 'Accent hex color (default: #8a5cff).' },
+        durationSec: { type: 'number', description: 'Loop duration in seconds (default: 3.0).' },
+        outputPath: { type: 'string', description: 'Optional file path to write the generated .json.' },
+      },
+    },
+  },
+  {
+    name: 'webflow_export_handover',
+    description:
+      'Export a complete self-contained WebFlowEngine handover bundle (standalone webflow-engine.js runtime + cards + Lottie JSONs + manifest.json + HANDOVER.md) to a target project directory.',
+    inputSchema: {
+      type: 'object',
+      required: ['targetDir'],
+      properties: {
+        targetDir: { type: 'string', description: 'Destination directory in the target project.' },
+        pack: {
+          type: 'string',
+          enum: ['know-thyself', 'venus', 'mars', 'ui-emblems', 'runtime-only'],
+          description: 'Which asset pack to export (default: know-thyself).',
+        },
+        baseUrl: {
+          type: 'string',
+          description: 'Base URL path where targetDir will be served (e.g. "/assets/webflow").',
+        },
+        includeRuntime: {
+          type: 'boolean',
+          description: 'Include standalone webflow-engine.js ESM runtime (default: true).',
+        },
+      },
+    },
+  },
+];
+
+const RESOURCES = [
+  {
+    uri: 'webflow://manifest',
+    name: 'Know Thyself Oracle Pack Manifest',
+    description: 'Master index of all 28 Know Thyself cards and 4 UI emblem Lottie animations.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'webflow://presets',
+    name: 'WebFlowEngine Motion Presets',
+    description: 'Curated fluid and voxel presets (liquid-silk, flowstate, relief, vortex, calm).',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'webflow://embed-guide',
+    name: 'WebFlowEngine Agent Embed Guide',
+    description: 'Drop-in instructions for using webflow-engine.js, <voxel-art>, and Lottie mode.',
+    mimeType: 'text/markdown',
+  },
+];
+
+function send(msg) {
+  process.stdout.write(`${JSON.stringify(msg)}\n`);
+}
+
+function sendResult(id, result) {
+  send({ jsonrpc: '2.0', id, result });
+}
+
+function sendError(id, code, message) {
+  send({ jsonrpc: '2.0', id, error: { code, message } });
+}
+
+function handleRequest(req) {
+  const { id, method, params } = req;
+
+  if (method === 'notifications/initialized' || method === 'notifications/cancelled') {
+    return;
+  }
+
+  if (method === 'initialize') {
+    const protocolVersion = params?.protocolVersion ?? '2024-11-05';
+    return sendResult(id, {
+      protocolVersion,
+      capabilities: {
+        tools: {},
+        resources: {},
+      },
+      serverInfo: SERVER_INFO,
+    });
+  }
+
+  if (method === 'ping') {
+    return sendResult(id, {});
+  }
+
+  if (method === 'tools/list') {
+    return sendResult(id, { tools: TOOL_DEFINITIONS });
+  }
+
+  if (method === 'tools/call') {
+    const toolName = params?.name;
+    const args = params?.arguments ?? {};
+    try {
+      let data;
+      switch (toolName) {
+        case 'webflow_list_assets':
+          data = listAssets(args);
+          break;
+        case 'webflow_get_asset_bundle':
+          data = getAssetBundle(args);
+          break;
+        case 'webflow_convert_png_batch':
+          data = convertPngBatch(args);
+          break;
+        case 'webflow_generate_lottie':
+          data = generateLottie(args);
+          break;
+        case 'webflow_export_handover':
+          data = exportHandover(args);
+          break;
+        default:
+          return sendError(id, -32601, `Unknown tool: ${toolName}`);
+      }
+      return sendResult(id, {
+        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+      });
+    } catch (err) {
+      return sendResult(id, {
+        isError: true,
+        content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
+      });
+    }
+  }
+
+  if (method === 'resources/list') {
+    return sendResult(id, { resources: RESOURCES });
+  }
+
+  if (method === 'resources/read') {
+    const uri = params?.uri;
+    try {
+      if (uri === 'webflow://manifest') {
+        return sendResult(id, {
+          contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(readManifest(), null, 2) }],
+        });
+      }
+      if (uri === 'webflow://presets') {
+        return sendResult(id, {
+          contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(PRESETS_CATALOG, null, 2) }],
+        });
+      }
+      if (uri === 'webflow://embed-guide') {
+        return sendResult(id, {
+          contents: [{ uri, mimeType: 'text/markdown', text: EMBED_GUIDE_MD }],
+        });
+      }
+      return sendError(id, -32602, `Unknown resource URI: ${uri}`);
+    } catch (err) {
+      return sendError(id, -32603, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (id !== undefined) {
+    sendError(id, -32601, `Method not found: ${method}`);
+  }
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on('line', (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  try {
+    const req = JSON.parse(trimmed);
+    handleRequest(req);
+  } catch (err) {
+    process.stderr.write(`WebFlow MCP parse error: ${err}\n`);
+  }
+});
