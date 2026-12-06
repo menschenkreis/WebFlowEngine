@@ -9,6 +9,7 @@ import {
   listAssets,
   PRESETS_CATALOG,
   readManifest,
+  renderDepthMapConfig,
   renderTextConfig,
 } from './tools.mjs';
 
@@ -191,6 +192,48 @@ const TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: 'webflow_depth_map_config',
+    description:
+      'Generate a true 3D depth-map WebFlowEngine configuration, Scene JSON (with depth3d Z-elevation & Z-axis animation), and ready-to-drop <voxel-art> HTML/JS snippets.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        src: { type: 'string', description: 'Color artwork PNG URL/path (default: ./cards/venus/witch.png).' },
+        depthMap: { type: 'string', description: 'Optional grayscale depth-map PNG URL/path (white=near, black=far).' },
+        depthPreset: {
+          type: 'string',
+          enum: ['custom', 'auto-3d', 'orb-sphere', 'z-ripple', 'portal-stage'],
+          description: 'Procedural 3D depth field or custom depth PNG.',
+        },
+        depthElevation: { type: 'number', description: 'True 3D Z separation 0.0-1.5 (default: 0.88).' },
+        depthAnimation: {
+          type: 'string',
+          enum: ['parallax-wave', 'floating', 'z-ripple', 'strata-orbit', 'relief'],
+          description: '3rd-dimension Z-axis animation mode (default: parallax-wave).',
+        },
+        zMotion: { type: 'number', description: '3D Z wave/strata amplitude 0.0-2.0 (default: 1.0).' },
+        depthChannel: {
+          type: 'string',
+          enum: ['luma', 'r', 'g', 'b', 'a'],
+          description: 'Channel read from external depth map image (default: luma).',
+        },
+        invertDepth: { type: 'boolean', description: 'Invert near/far depth polarity.' },
+        preset: {
+          type: 'string',
+          enum: ['liquid-silk', 'flowstate', 'relief', 'vortex', 'calm'],
+          description: 'Fluid motion preset (default: flowstate).',
+        },
+        shape: {
+          type: 'string',
+          enum: ['bevel', 'pill', 'tile', 'cube'],
+          description: 'Voxel geometry shape (default: bevel).',
+        },
+        resolution: { type: 'number', description: 'Grid resolution 24-144 (default: 84).' },
+        outputPath: { type: 'string', description: 'Optional file path to write the Scene JSON.' },
+      },
+    },
+  },
 ];
 
 const RESOURCES = [
@@ -276,6 +319,9 @@ function handleRequest(req) {
           break;
         case 'webflow_render_text_config':
           data = renderTextConfig(args);
+          break;
+        case 'webflow_depth_map_config':
+          data = renderDepthMapConfig(args);
           break;
         default:
           return sendError(id, -32601, `Unknown tool: ${toolName}`);

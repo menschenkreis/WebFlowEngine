@@ -319,6 +319,7 @@
                 <option value="chroma">Chroma &amp; Saturation</option>
                 <option value="layered">Woodcut Strata</option>
                 <option value="flat-bevel">Flat Bevel Tablet</option>
+                <option value="depth-map">3D Depth Map (True Z)</option>
               </select>
             </label>
 
@@ -345,6 +346,62 @@
             <label class="slider-row">
               <span>2.5D Tilt <output id="out-tilt">0.65</output></span>
               <input type="range" id="ctrl-tilt" min="0.0" max="1.2" step="0.05" value="0.65" />
+            </label>
+          </section>
+
+          <!-- 3D Depth Map & Z-Axis Animation -->
+          <section class="studio-group">
+            <h3 class="group-label">3D Depth Map &amp; Z-Motion</h3>
+
+            <div class="depth-preview-row">
+              <canvas
+                id="depth-map-preview"
+                width="72"
+                height="72"
+                class="depth-preview-canvas"
+                aria-label="Active 3D depth map preview"
+              ></canvas>
+              <div class="depth-preview-actions">
+                <button type="button" id="btn-upload-depth-map" class="studio-btn studio-btn-primary">
+                  Upload Depth PNG
+                </button>
+                <button type="button" id="btn-clear-depth-map" class="studio-btn">Clear</button>
+              </div>
+              <input type="file" id="hidden-depth-input" accept="image/*" hidden />
+            </div>
+
+            <div class="depth-mini-pills" id="depth-map-presets" role="group" aria-label="3D depth presets">
+              <button type="button" class="morph-pill is-active" data-depth-preset="none">Classic 2.5D</button>
+              <button type="button" class="morph-pill" data-depth-preset="auto-3d">Auto 3D</button>
+              <button type="button" class="morph-pill" data-depth-preset="orb-sphere">Orb Sphere</button>
+              <button type="button" class="morph-pill" data-depth-preset="z-ripple">Z-Ripple</button>
+              <button type="button" class="morph-pill" data-depth-preset="portal-stage">Portal Stage</button>
+            </div>
+
+            <label class="select-row">
+              <span>Z Animation</span>
+              <select id="ctrl-depth-anim">
+                <option value="parallax-wave" selected>Parallax Wave</option>
+                <option value="floating">Floating 3D</option>
+                <option value="z-ripple">Z-Ripple Pulse</option>
+                <option value="strata-orbit">Strata Orbit</option>
+                <option value="relief">Bas-Relief</option>
+              </select>
+            </label>
+
+            <label class="slider-row">
+              <span>3D Z-Separation <output id="out-depth-elev">0.00</output></span>
+              <input type="range" id="ctrl-depth-elev" min="0.0" max="1.4" step="0.05" value="0.0" />
+            </label>
+
+            <label class="slider-row">
+              <span>Z-Motion Wave <output id="out-z-motion">0.85</output></span>
+              <input type="range" id="ctrl-z-motion" min="0.0" max="1.8" step="0.05" value="0.85" />
+            </label>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="ctrl-invert-depth" />
+              <span>Invert depth map (near ↔ far)</span>
             </label>
           </section>
 
@@ -555,6 +612,71 @@
               Oracle Serif · 7×9 Integer Pixel Grid · Click to morph
             </span>
           </button>
+        </div>
+
+        <!-- 1.9 Interactive 3D Depth Map & Z-Axis Animation Showcase -->
+        <div class="showcase-block" id="depth-map-showcase">
+          <h3 class="block-title">
+            3D Depth Map &amp; Z-Axis Animation
+            <span class="block-hint">(true Z-space separation · upload any depth PNG or switch 3D depth fields)</span>
+          </h3>
+          <div class="depth-showcase-grid">
+            <div class="depth-showcase-stage">
+              <voxel-art
+                id="showcase-depth-voxel"
+                preset="flowstate"
+                shape="bevel"
+                depth-mode="depth-map"
+                depth-elevation="0.90"
+                depth-animation="parallax-wave"
+                z-motion="1.15"
+                tilt="0.95"
+                resolution="76"
+                touch-mode="capture"
+              ></voxel-art>
+            </div>
+            <div class="depth-showcase-inspector">
+              <div class="depth-inspector-top">
+                <canvas
+                  id="showcase-depth-preview"
+                  width="120"
+                  height="120"
+                  class="depth-preview-canvas is-large"
+                  aria-label="Showcase 3D depth map heightfield"
+                ></canvas>
+                <div>
+                  <h4 class="depth-inspector-title">Volumetric Depth Buffer</h4>
+                  <p class="depth-inspector-copy">
+                    White voxels lift into foreground Z-space while deep indigo strata recede—letting Navier-Stokes waves, orbits, and morph helices weave through the 3rd dimension.
+                  </p>
+                </div>
+              </div>
+
+              <div class="depth-control-group">
+                <span class="depth-control-label">3D Depth Field</span>
+                <div class="depth-mini-pills" id="showcase-depth-presets" role="group" aria-label="Showcase 3D depth fields">
+                  <button type="button" class="morph-pill is-active" data-sc-depth="orb-sphere">Orb Sphere</button>
+                  <button type="button" class="morph-pill" data-sc-depth="portal-stage">Portal Stage</button>
+                  <button type="button" class="morph-pill" data-sc-depth="z-ripple">Z-Ripple</button>
+                  <button type="button" class="morph-pill" data-sc-depth="auto-3d">Auto 3D</button>
+                </div>
+              </div>
+
+              <div class="depth-control-group">
+                <span class="depth-control-label">Z-Axis Animation</span>
+                <div class="depth-mini-pills" id="showcase-depth-anims" role="group" aria-label="Showcase Z-axis animations">
+                  <button type="button" class="morph-pill is-active" data-sc-anim="parallax-wave">Parallax Wave</button>
+                  <button type="button" class="morph-pill" data-sc-anim="floating">Floating 3D</button>
+                  <button type="button" class="morph-pill" data-sc-anim="z-ripple">Z-Ripple</button>
+                  <button type="button" class="morph-pill" data-sc-anim="strata-orbit">Strata Orbit</button>
+                </div>
+              </div>
+
+              <button type="button" id="btn-depth-to-hero" class="studio-btn studio-btn-primary">
+                Apply 3D Depth to Hero Stage
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- 2. Know Thyself — Complete 28-Card Oracle Asset Pack -->

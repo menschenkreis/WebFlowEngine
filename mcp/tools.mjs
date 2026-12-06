@@ -949,3 +949,113 @@ export function renderTextConfig(options = {}) {
     outputPath: resolvedOutputPath,
   };
 }
+
+const DEPTH_ANIMS_CATALOG = ['parallax-wave', 'floating', 'z-ripple', 'strata-orbit', 'relief'];
+const DEPTH_CHANNELS_CATALOG = ['luma', 'r', 'g', 'b', 'a'];
+const DEPTH_PRESETS_CATALOG = ['custom', 'auto-3d', 'orb-sphere', 'z-ripple', 'portal-stage'];
+
+export function renderDepthMapConfig(options = {}) {
+  const {
+    src = './cards/venus/witch.png',
+    depthMap = null,
+    depthPreset = depthMap ? 'custom' : 'auto-3d',
+    depthElevation = 0.88,
+    depthAnimation = 'parallax-wave',
+    zMotion = 1.0,
+    depthChannel = 'luma',
+    invertDepth = false,
+    preset = 'flowstate',
+    shape = 'bevel',
+    resolution = 84,
+    outputPath,
+  } = options;
+
+  if (!DEPTH_ANIMS_CATALOG.includes(depthAnimation)) {
+    throw new Error(
+      `Unsupported depthAnimation "${depthAnimation}". Valid modes: ${DEPTH_ANIMS_CATALOG.join(', ')}`,
+    );
+  }
+  if (!DEPTH_CHANNELS_CATALOG.includes(depthChannel)) {
+    throw new Error(
+      `Unsupported depthChannel "${depthChannel}". Valid channels: ${DEPTH_CHANNELS_CATALOG.join(', ')}`,
+    );
+  }
+  if (!DEPTH_PRESETS_CATALOG.includes(depthPreset)) {
+    throw new Error(
+      `Unsupported depthPreset "${depthPreset}". Valid presets: ${DEPTH_PRESETS_CATALOG.join(', ')}`,
+    );
+  }
+
+  const presetValues = PRESETS_CATALOG[preset] ?? PRESETS_CATALOG.flowstate;
+  const clampedElev = Math.max(0, Math.min(1.5, Number(depthElevation) || 0.88));
+  const clampedZMotion = Math.max(0, Math.min(2.2, Number(zMotion) || 1.0));
+  const clampedRes = Math.max(24, Math.min(144, Math.round(Number(resolution) || 84)));
+
+  const config = {
+    engine: 'WebFlowEngine',
+    version: '1.0.0',
+    mode: 'png-carousel',
+    voxel: {
+      preset,
+      shape,
+      resolution: clampedRes,
+      depthMode: 'depth-map',
+      depthScale: 1.0,
+      gap: 0.11,
+      specular: presetValues.specular,
+      tiltStrength: Math.max(0.75, presetValues.tiltStrength),
+      autoKeyBackdrop: false,
+    },
+    fluid: {
+      flowSpeed: presetValues.flowSpeed,
+      flowAmplitude: presetValues.flowAmplitude,
+      swirl: presetValues.swirl,
+      viscosity: presetValues.viscosity,
+      linger: presetValues.linger,
+      stardust: presetValues.stardust,
+      bloomIntensity: 0.9,
+      motionWake: 0.8,
+    },
+    depth3d: {
+      preset: depthPreset,
+      hasExternalDepthMap: Boolean(depthMap),
+      customDepthSource: depthMap,
+      depthElevation: Number(clampedElev.toFixed(2)),
+      depthAnimation,
+      zMotion: Number(clampedZMotion.toFixed(2)),
+      invertDepth: Boolean(invertDepth),
+      depthChannel,
+    },
+  };
+
+  const depthMapAttr = depthMap ? ` depth-map="${depthMap}"` : '';
+  const invertAttr = invertDepth ? ' invert-depth' : '';
+  const channelAttr = depthChannel !== 'luma' ? ` depth-channel="${depthChannel}"` : '';
+  const htmlSnippet = `<voxel-art src="${src}"${depthMapAttr} depth-mode="depth-map" depth-elevation="${clampedElev.toFixed(2)}" depth-animation="${depthAnimation}" z-motion="${clampedZMotion.toFixed(2)}"${invertAttr}${channelAttr} preset="${preset}" shape="${shape}" resolution="${clampedRes}"></voxel-art>`;
+
+  const jsSnippet = depthMap
+    ? `const el = document.querySelector('voxel-art');\nawait el.loadWithDepthMap(${JSON.stringify(src)}, ${JSON.stringify(depthMap)});\nawait el.updateSettings({ depthElevation: ${clampedElev.toFixed(2)}, depthAnimation: '${depthAnimation}', zMotion: ${clampedZMotion.toFixed(2)} });`
+    : `import { createProceduralDepthGrid } from './webflow-engine.js';\nconst el = document.querySelector('voxel-art');\nconst depth = ${depthPreset === 'orb-sphere' || depthPreset === 'z-ripple' || depthPreset === 'portal-stage' ? `createProceduralDepthGrid('${depthPreset}', 96)` : 'null'};\nawait el.setDepthMap(depth, { elevation: ${clampedElev.toFixed(2)} });\nawait el.updateSettings({ depthMode: 'depth-map', depthAnimation: '${depthAnimation}', zMotion: ${clampedZMotion.toFixed(2)} });`;
+
+  let resolvedOutputPath = null;
+  if (outputPath) {
+    resolvedOutputPath = path.resolve(outputPath);
+    fs.mkdirSync(path.dirname(resolvedOutputPath), { recursive: true });
+    fs.writeFileSync(resolvedOutputPath, JSON.stringify(config, null, 2));
+  }
+
+  return {
+    src,
+    depthMap,
+    depthPreset,
+    depthElevation: Number(clampedElev.toFixed(2)),
+    depthAnimation,
+    zMotion: Number(clampedZMotion.toFixed(2)),
+    invertDepth: Boolean(invertDepth),
+    depthChannel,
+    config,
+    htmlSnippet,
+    jsSnippet,
+    outputPath: resolvedOutputPath,
+  };
+}

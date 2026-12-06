@@ -112,6 +112,20 @@ function buildLoftedPrism(
     indices.push(centerIdx, i0, i1);
   }
 
+  // Watertight bottom cap fan (faceTag = 0.0) so floating 3D voxels look solid from every angle
+  const bottomRing = rings[0];
+  const bn = bottomRing.pts.length;
+  const bottomCenterIdx = pushVert(0, 0, bottomRing.z, 0, 0, -1, 0.0);
+  for (let i = 0; i < bn; i++) {
+    const p = bottomRing.pts[i];
+    pushVert(p[0], p[1], bottomRing.z, 0, 0, -1, 0.0);
+  }
+  for (let i = 0; i < bn; i++) {
+    const i0 = bottomCenterIdx + 1 + i;
+    const i1 = bottomCenterIdx + 1 + ((i + 1) % bn);
+    indices.push(bottomCenterIdx, i1, i0);
+  }
+
   return {
     vertices: new Float32Array(verts),
     indices: new Uint16Array(indices),

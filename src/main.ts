@@ -2,6 +2,9 @@ import './styles/main.css';
 import { getLottieClips } from './artworks/lottieClips';
 import { getMicroIcons, getOracleArtworks, type ArtworkAsset } from './artworks/oracleArtworks';
 import {
+  createProceduralDepthGrid,
+  type DepthAnimationMode,
+  type DepthMapPresetId,
   type KineticClip,
   type LottieTriggerMode,
   parseLottieJson,
@@ -9,6 +12,7 @@ import {
   type PixelFontId,
   PRESET_LIST,
   registerVoxelArtElement,
+  renderDepthSourceToCanvas,
   type DepthMode,
   type FlowPresetId,
   type TextPaletteId,
@@ -59,6 +63,16 @@ const textScaleSelect = document.getElementById('text-scale-select') as HTMLSele
 const textPhrasePills = document.getElementById('text-phrase-pills')!;
 const showcaseVoxelText = document.getElementById('showcase-voxel-text') as VoxelArtElement | null;
 const typographyCaption = document.getElementById('typography-caption');
+const depthMapPreview = document.getElementById('depth-map-preview') as HTMLCanvasElement;
+const hiddenDepthInput = document.getElementById('hidden-depth-input') as HTMLInputElement;
+const ctrlDepthAnim = document.getElementById('ctrl-depth-anim') as HTMLSelectElement;
+const ctrlDepthElev = document.getElementById('ctrl-depth-elev') as HTMLInputElement;
+const outDepthElev = document.getElementById('out-depth-elev')!;
+const ctrlZMotion = document.getElementById('ctrl-z-motion') as HTMLInputElement;
+const outZMotion = document.getElementById('out-z-motion')!;
+const ctrlInvertDepth = document.getElementById('ctrl-invert-depth') as HTMLInputElement;
+const showcaseDepthVoxel = document.getElementById('showcase-depth-voxel') as VoxelArtElement | null;
+const showcaseDepthPreview = document.getElementById('showcase-depth-preview') as HTMLCanvasElement | null;
 const btnLottiePlay = document.getElementById('btn-lottie-play')!;
 const lottiePlayLabel = document.getElementById('lottie-play-label')!;
 const lottieScrubber = document.getElementById('lottie-scrubber') as HTMLInputElement;
@@ -151,6 +165,8 @@ let activeArtworkId = artworks[0].id;
 let customUploads: ArtworkAsset[] = [];
 let customClips: KineticClip[] = [];
 let activeClipId = builtinClips[0].id;
+let activeDepthPreset: DepthMapPresetId | 'custom' = 'none';
+let customDepthSourceLabel: string | null = null;
 let isPaused = false;
 let lastNonCalmPreset: FlowPresetId = 'liquid-silk';
 let toastTimer = 0;
@@ -253,6 +269,16 @@ function buildSceneJson(): Record<string, unknown> {
       palette: textOpts.palette,
       pixelScale: textOpts.pixelScale,
     },
+    depth3d: {
+      preset: activeDepthPreset,
+      hasExternalDepthMap: Boolean(heroVoxel.engine.getDepthMap()),
+      customDepthSource: customDepthSourceLabel,
+      depthElevation: Number(s.depthElevation.toFixed(2)),
+      depthAnimation: s.depthAnimation,
+      zMotion: Number(s.zMotion.toFixed(2)),
+      invertDepth: s.invertDepth,
+      depthChannel: s.depthChannel,
+    },
   };
 }
 
@@ -275,6 +301,7 @@ async function applySceneJsonText(rawText: string): Promise<void> {
   const carouselCfg = (data.carousel as Record<string, unknown> | undefined) ?? {};
   const lottieCfg = (data.lottie as Record<string, unknown> | undefined) ?? {};
   const textCfg = (data.text as Record<string, unknown> | undefined) ?? {};
+  const depthCfg = (data.depth3d as Record<string, unknown> | undefined) ?? {};
 
   if (typeof voxelCfg.preset === 'string' && voxelCfg.preset in PRESET_LIST.reduce((acc, p) => ({ ...acc, [p.id]: true }), {} as Record<string, boolean>)) {
     applyPreset(voxelCfg.preset as FlowPresetId);
@@ -295,7 +322,28 @@ async function applySceneJsonText(rawText: string): Promise<void> {
     stardust: typeof fluidCfg.stardust === 'number' ? fluidCfg.stardust : heroVoxel.engine.settings.stardust,
     motionWake: typeof fluidCfg.motionWake === 'number' ? fluidCfg.motionWake : heroVoxel.engine.settings.motionWake,
     morphDuration: typeof carouselCfg.morphDurationSec === 'number' ? carouselCfg.morphDurationSec : heroVoxel.engine.settings.morphDuration,
+    depthElevation:
+      typeof depthCfg.depthElevation === 'number'
+        ? depthCfg.depthElevation
+        : heroVoxel.engine.settings.depthElevation,
+    depthAnimation:
+      (depthCfg.depthAnimation as DepthAnimationMode | undefined) ?? heroVoxel.engine.settings.depthAnimation,
+    zMotion: typeof depthCfg.zMotion === 'number' ? depthCfg.zMotion : heroVoxel.engine.settings.zMotion,
+    invertDepth:
+      typeof depthCfg.invertDepth === 'boolean'
+        ? depthCfg.invertDepth
+        : heroVoxel.engine.settings.invertDepth,
   });
+
+  if (
+    depthCfg.preset === 'none' ||
+    depthCfg.preset === 'auto-3d' ||
+    depthCfg.preset === 'orb-sphere' ||
+    depthCfg.preset === 'z-ripple' ||
+    depthCfg.preset === 'portal-stage'
+  ) {
+    await applyHeroDepthPreset(depthCfg.preset, false);
+  }
 
   if (typeof carouselCfg.intervalSec === 'number') {
     carouselIntervalSec = carouselCfg.intervalSec;
@@ -619,6 +667,49 @@ function applyPreset(presetId: FlowPresetId): void {
   syncStudioFromEngine();
 }
 
+async function applyHeroDepthPreset(
+  presetId: DepthMapPresetId,
+  elevateIfZero = true,
+): Promise<void> {
+  activeDepthPreset = presetId;
+  customDepthSourceLabel = null;
+  document.querySelectorAll<HTMLButtonElement>('#depth-map-presets .morph-pill').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.depthPreset === presetId);
+  });
+
+  if (presetId === 'none') {
+    heroVoxel.engine.settings.depthElevation = 0;
+    await heroVoxel.clearDepthMap();
+  } else if (presetId === 'auto-3d') {
+    const nextElev =
+      elevateIfZero && heroVoxel.engine.settings.depthElevation < 0.08
+        ? 0.8
+        : heroVoxel.engine.settings.depthElevation;
+    await heroVoxel.updateSettings({ depthElevation: nextElev });
+    await heroVoxel.setDepthMap(null, { elevation: nextElev, autoEnableDepthMode: false });
+    await heroVoxel.updateSettings({ depthMode: 'depth-map' });
+  } else {
+    const nextElev =
+      elevateIfZero && heroVoxel.engine.settings.depthElevation < 0.08
+        ? 0.88
+        : heroVoxel.engine.settings.depthElevation;
+    const grid = createProceduralDepthGrid(presetId, 96);
+    await heroVoxel.setDepthMap(grid, { elevation: nextElev, autoEnableDepthMode: true });
+  }
+
+  syncStudioFromEngine();
+}
+
+function syncDepthPreview(): void {
+  const s = heroVoxel.engine.settings;
+  void renderDepthSourceToCanvas(
+    heroVoxel.engine.getDepthMap(),
+    depthMapPreview,
+    s.invertDepth,
+    s.depthChannel,
+  );
+}
+
 function syncStudioFromEngine(): void {
   const s = heroVoxel.engine.settings;
   (document.getElementById('ctrl-res') as HTMLInputElement).value = String(s.resolution);
@@ -653,6 +744,18 @@ function syncStudioFromEngine(): void {
 
   (document.getElementById('ctrl-wake') as HTMLInputElement).value = String(s.motionWake);
   document.getElementById('out-wake')!.textContent = s.motionWake.toFixed(2);
+
+  ctrlDepthAnim.value = s.depthAnimation;
+  ctrlDepthElev.value = String(s.depthElevation);
+  outDepthElev.textContent = s.depthElevation.toFixed(2);
+  ctrlZMotion.value = String(s.zMotion);
+  outZMotion.textContent = s.zMotion.toFixed(2);
+  ctrlInvertDepth.checked = s.invertDepth;
+
+  document.querySelectorAll<HTMLButtonElement>('#depth-map-presets .morph-pill').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.depthPreset === activeDepthPreset);
+  });
+  syncDepthPreview();
 
   (document.getElementById('ctrl-depth-mode') as HTMLSelectElement).value = s.depthMode;
   (document.getElementById('ctrl-auto-key') as HTMLInputElement).checked = s.autoKeyBackdrop;
@@ -715,8 +818,11 @@ async function handleUploadedFiles(fileList: FileList | File[]): Promise<void> {
     modeTabPng.setAttribute('aria-selected', 'true');
     modeTabLottie.classList.remove('is-active');
     modeTabLottie.setAttribute('aria-selected', 'false');
+    modeTabText.classList.remove('is-active');
+    modeTabText.setAttribute('aria-selected', 'false');
     pngControlsWrap.hidden = false;
     lottieControlsWrap.hidden = true;
+    textControlsWrap.hidden = true;
   }
 
   heroVoxel.setSequence(
@@ -891,6 +997,71 @@ function setupShowcase(): void {
       }
     });
   }
+
+  // Interactive 3D Depth Map & Z-Axis Animation showcase
+  if (showcaseDepthVoxel) {
+    let scDepthPreset: Exclude<DepthMapPresetId, 'none'> = 'orb-sphere';
+    let scAnimMode: DepthAnimationMode = 'parallax-wave';
+
+    const applyShowcaseDepth = (preset: Exclude<DepthMapPresetId, 'none'>): void => {
+      scDepthPreset = preset;
+      const grid = preset === 'auto-3d' ? null : createProceduralDepthGrid(preset, 96);
+      if (grid) {
+        void showcaseDepthVoxel.loadWithDepthMap(artworks[0].pngUrl, grid, false);
+      } else {
+        void showcaseDepthVoxel.clearDepthMap().then(() =>
+          showcaseDepthVoxel.updateSettings({ depthMode: 'depth-map', depthElevation: 0.9 }),
+        );
+      }
+      if (showcaseDepthPreview) {
+        void renderDepthSourceToCanvas(grid, showcaseDepthPreview, false, 'luma');
+      }
+    };
+
+    applyShowcaseDepth('orb-sphere');
+
+    document.querySelectorAll<HTMLButtonElement>('#showcase-depth-presets [data-sc-depth]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextPreset = btn.dataset.scDepth as Exclude<DepthMapPresetId, 'none'>;
+        document
+          .querySelectorAll('#showcase-depth-presets .morph-pill')
+          .forEach((p) => p.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        applyShowcaseDepth(nextPreset);
+        showcaseDepthVoxel.triggerBloom(0.5, 0.5);
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('#showcase-depth-anims [data-sc-anim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        scAnimMode = btn.dataset.scAnim as DepthAnimationMode;
+        document
+          .querySelectorAll('#showcase-depth-anims .morph-pill')
+          .forEach((p) => p.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        void showcaseDepthVoxel.updateSettings({
+          depthAnimation: scAnimMode,
+          zMotion: scAnimMode === 'relief' ? 0.45 : 1.15,
+        });
+        showcaseDepthVoxel.triggerBloom(0.5, 0.5);
+      });
+    });
+
+    document.getElementById('btn-depth-to-hero')?.addEventListener('click', () => {
+      void (async () => {
+        await heroVoxel.updateSettings({
+          depthElevation: 0.92,
+          depthAnimation: scAnimMode,
+          zMotion: 1.15,
+          tiltStrength: 0.9,
+        });
+        await applyHeroDepthPreset(scDepthPreset, true);
+        heroVoxel.triggerBloom(0.5, 0.5);
+        document.getElementById('hero-dropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(`Applied ${scDepthPreset} 3D depth (${scAnimMode}) to Hero`);
+      })();
+    });
+  }
 }
 
 function setupControls(): void {
@@ -1049,7 +1220,53 @@ function setupControls(): void {
   // Depth mode
   const depthSelect = document.getElementById('ctrl-depth-mode') as HTMLSelectElement;
   depthSelect.addEventListener('change', () => {
-    void heroVoxel.updateSettings({ depthMode: depthSelect.value as DepthMode });
+    const nextMode = depthSelect.value as DepthMode;
+    const patch: { depthMode: DepthMode; depthElevation?: number } = { depthMode: nextMode };
+    if (nextMode === 'depth-map' && heroVoxel.engine.settings.depthElevation < 0.08) {
+      patch.depthElevation = 0.78;
+      if (activeDepthPreset === 'none') activeDepthPreset = 'auto-3d';
+    }
+    void heroVoxel.updateSettings(patch).then(() => syncStudioFromEngine());
+  });
+
+  // 3D Depth Map & Z-Axis Animation controls in Studio
+  document.getElementById('btn-upload-depth-map')!.addEventListener('click', () => {
+    hiddenDepthInput.click();
+  });
+
+  hiddenDepthInput.addEventListener('change', () => {
+    const file = hiddenDepthInput.files?.[0];
+    hiddenDepthInput.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    activeDepthPreset = 'custom';
+    customDepthSourceLabel = file.name;
+    void heroVoxel.setDepthMap(url, { elevation: Math.max(0.85, heroVoxel.engine.settings.depthElevation) }).then(() => {
+      syncStudioFromEngine();
+      showToast(`Loaded 3D depth map: ${file.name}`);
+    });
+  });
+
+  document.getElementById('btn-clear-depth-map')!.addEventListener('click', () => {
+    void applyHeroDepthPreset('none');
+    showToast('Cleared 3D depth map');
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('#depth-map-presets [data-depth-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.depthPreset as DepthMapPresetId;
+      void applyHeroDepthPreset(id, true);
+    });
+  });
+
+  ctrlDepthAnim.addEventListener('change', () => {
+    void heroVoxel.updateSettings({ depthAnimation: ctrlDepthAnim.value as DepthAnimationMode });
+  });
+
+  ctrlInvertDepth.addEventListener('change', () => {
+    void heroVoxel.updateSettings({ invertDepth: ctrlInvertDepth.checked }).then(() => {
+      syncDepthPreview();
+    });
   });
 
   // Sliders
@@ -1079,6 +1296,21 @@ function setupControls(): void {
   bindSlider('ctrl-dust', 'out-dust', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ stardust: v }));
   bindSlider('ctrl-morph', 'out-morph', (v) => `${v.toFixed(2)}s`, (v) => void heroVoxel.updateSettings({ morphDuration: v }));
   bindSlider('ctrl-wake', 'out-wake', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ motionWake: v }));
+  bindSlider(
+    'ctrl-depth-elev',
+    'out-depth-elev',
+    (v) => v.toFixed(2),
+    (v) => {
+      if (v > 0.05 && activeDepthPreset === 'none') {
+        activeDepthPreset = 'auto-3d';
+        document.querySelectorAll<HTMLButtonElement>('#depth-map-presets .morph-pill').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.depthPreset === activeDepthPreset);
+        });
+      }
+      void heroVoxel.updateSettings({ depthElevation: v });
+    },
+  );
+  bindSlider('ctrl-z-motion', 'out-z-motion', (v) => v.toFixed(2), (v) => void heroVoxel.updateSettings({ zMotion: v }));
 
   // Quick actions
   document.getElementById('btn-bloom')!.addEventListener('click', () => {
@@ -1108,7 +1340,11 @@ function setupControls(): void {
         : heroVoxel.carouselRunning
           ? `sequence="frame-1.png,frame-2.png,frame-3.png" autoplay interval="${carouselIntervalSec}"`
           : `src="your-art.png"`;
-    const snippet = `<voxel-art ${sourcePart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${heroMode !== 'text' && s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
+    const depthAttrs =
+      s.depthElevation > 0.05 || heroVoxel.engine.getDepthMap()
+        ? ` depth-elevation="${s.depthElevation.toFixed(2)}" depth-animation="${s.depthAnimation}" z-motion="${s.zMotion.toFixed(2)}"${s.invertDepth ? ' invert-depth' : ''}${heroVoxel.engine.getDepthMap() ? ' depth-map="your-depth-map.png"' : ''}`
+        : '';
+    const snippet = `<voxel-art ${sourcePart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${depthAttrs}${heroMode !== 'text' && s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
     const ok = await copyTextToClipboard(snippet);
     showToast(ok ? 'Copied <voxel-art> HTML snippet' : snippet);
   });
@@ -1170,10 +1406,14 @@ function setupControls(): void {
   document.getElementById('btn-json-modal-handover')!.addEventListener('click', async () => {
     const s = heroVoxel.engine.settings;
     const textOpts = getActiveTextOptions();
+    const depthAttrs =
+      s.depthElevation > 0.05 || heroVoxel.engine.getDepthMap()
+        ? ` depth-elevation="${s.depthElevation.toFixed(2)}" depth-animation="${s.depthAnimation}" z-motion="${s.zMotion.toFixed(2)}"${heroVoxel.engine.getDepthMap() ? ' depth-map="./cards/venus/witch-depth.png"' : ''}`
+        : '';
     const embedTag =
       heroMode === 'text'
-        ? `<voxel-art text="${textOpts.text.replace(/\n/g, '\\n').replace(/"/g, '&quot;')}" font="${textOpts.font}" palette="${textOpts.palette}" pixel-scale="${textOpts.pixelScale}" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`
-        : `<voxel-art src="./cards/venus/witch.png" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`;
+        ? `<voxel-art text="${textOpts.text.replace(/\n/g, '\\n').replace(/"/g, '&quot;')}" font="${textOpts.font}" palette="${textOpts.palette}" pixel-scale="${textOpts.pixelScale}" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${depthAttrs}></voxel-art>`
+        : `<voxel-art src="./cards/venus/witch.png" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${depthAttrs}></voxel-art>`;
     const handover = [
       '# WebFlowEngine Asset Handover',
       '',
@@ -1236,8 +1476,11 @@ function loadDeckIntoHero(filter: 'venus' | 'mars' | 'all'): void {
     modeTabPng.setAttribute('aria-selected', 'true');
     modeTabLottie.classList.remove('is-active');
     modeTabLottie.setAttribute('aria-selected', 'false');
+    modeTabText.classList.remove('is-active');
+    modeTabText.setAttribute('aria-selected', 'false');
     pngControlsWrap.hidden = false;
     lottieControlsWrap.hidden = true;
+    textControlsWrap.hidden = true;
   }
 
   renderArtworkPills();

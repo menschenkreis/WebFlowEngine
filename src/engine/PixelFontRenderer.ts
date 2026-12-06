@@ -457,10 +457,10 @@ function renderSilkscreenToGrid(text: string, opts: TextVoxelOptions): DecodedGr
  * Render multi-line text using exact integer pixel-grid bitmap fonts into a
  * sculpted 2.5D VoxelCloud (zero anti-aliasing blur, full SDF bevels & AO).
  */
-export function renderPixelTextToCloud(
+export function renderPixelTextToGrid(
   text: string,
   partialOpts: Partial<TextVoxelOptions> = {},
-): VoxelCloud {
+): { grid: DecodedGrid; opts: TextVoxelOptions; sourceKey: string } {
   const opts: TextVoxelOptions = { ...DEFAULT_TEXT_OPTIONS, ...partialOpts };
   const safeText = (text && text.trim().length > 0 ? text : 'KNOW\nTHYSELF').slice(0, 120);
 
@@ -470,6 +470,20 @@ export function renderPixelTextToCloud(
       : renderBitmapToGrid(safeText, opts, opts.font);
 
   const sourceKey = `text:${opts.font}:${opts.palette}:${opts.pixelScale}:${opts.letterSpacing}:${safeText}`;
+  return { grid, opts, sourceKey };
+}
+
+/**
+ * Render multi-line text using exact integer pixel-grid bitmap fonts into a
+ * sculpted 2.5D/3D VoxelCloud (zero anti-aliasing blur, full SDF bevels & AO).
+ */
+export function renderPixelTextToCloud(
+  text: string,
+  partialOpts: Partial<TextVoxelOptions> = {},
+  externalDepth?: Float32Array | null,
+  invertDepth = false,
+): VoxelCloud {
+  const { grid, opts, sourceKey } = renderPixelTextToGrid(text, partialOpts);
   return buildVoxelCloudFromGrid(
     grid,
     {
@@ -479,7 +493,9 @@ export function renderPixelTextToCloud(
       autoKeyBackdrop: false,
       keyTolerance: 28,
       depthScale: opts.depthScale,
+      invertDepth,
     },
     sourceKey,
+    externalDepth,
   );
 }

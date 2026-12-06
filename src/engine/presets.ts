@@ -21,6 +21,12 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   keyTolerance: 28,
   interactive: true,
   motionWake: 0.75,
+  depthElevation: 0.0,
+  invertDepth: false,
+  depthChannel: 'luma',
+  depthMapStrength: 1.0,
+  depthAnimation: 'parallax-wave',
+  zMotion: 0.85,
 };
 
 export const FLOW_PRESETS: Record<FlowPresetId, PresetDefinition> = {

@@ -1,3 +1,12 @@
+export {
+  createProceduralDepthGrid,
+  DEPTH_ANIMATION_LIST,
+  DEPTH_MAP_PRESET_LIST,
+  type DepthAnimationMeta,
+  type DepthMapPresetMeta,
+  renderDepthGridToCanvas,
+  renderDepthSourceToCanvas,
+} from './DepthMapPresets';
 export { FluidField2D } from './FluidField2D';
 export {
   cubicBezierEase,
@@ -11,13 +20,25 @@ export {
   PIXEL_FONT_LIST,
   type PixelFontMeta,
   renderPixelTextToCloud,
+  renderPixelTextToGrid,
   TEXT_PALETTE_LIST,
   type TextPaletteMeta,
 } from './PixelFontRenderer';
-export { buildVoxelCloudFromGrid, clearVoxelCache, voxelizeImage } from './PngVoxelizer';
+export {
+  buildVoxelCloudFromGrid,
+  clearVoxelCache,
+  isDepthMapGrid,
+  sampleDepthMapToGrid,
+  voxelizeImage,
+} from './PngVoxelizer';
 export { DEFAULT_SETTINGS, FLOW_PRESETS, PRESET_LIST } from './presets';
 export { sharedVoxelStage } from './SharedVoxelStage';
 export type {
+  DepthAnimationMode,
+  DepthChannel,
+  DepthMapGrid,
+  DepthMapPresetId,
+  DepthMapSource,
   DepthMode,
   EngineSettings,
   FlowPresetId,

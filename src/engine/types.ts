@@ -1,4 +1,31 @@
-export type DepthMode = 'sculpt' | 'luminance' | 'chroma' | 'layered' | 'flat-bevel';
+export type DepthMode =
+  | 'sculpt'
+  | 'luminance'
+  | 'chroma'
+  | 'layered'
+  | 'flat-bevel'
+  | 'depth-map';
+
+export type DepthChannel = 'luma' | 'r' | 'g' | 'b' | 'a';
+
+export type DepthAnimationMode =
+  | 'relief'
+  | 'floating'
+  | 'parallax-wave'
+  | 'z-ripple'
+  | 'strata-orbit';
+
+export type DepthMapPresetId = 'none' | 'auto-3d' | 'orb-sphere' | 'z-ripple' | 'portal-stage';
+
+export interface DepthMapGrid {
+  width: number;
+  height: number;
+  values: Float32Array | Uint8Array | Uint8ClampedArray | number[];
+  min?: number;
+  max?: number;
+}
+
+export type DepthMapSource = ImageSource | DepthMapGrid;
 
 export type VoxelShape = 'bevel' | 'pill' | 'tile' | 'cube';
 
@@ -46,6 +73,14 @@ export interface VoxelizerOptions {
   keyTolerance: number;
   /** Multiplier for baked Z relief height (default 1.0). */
   depthScale: number;
+  /** Optional external 3D depth map image or normalized grid (white/1 = near, black/0 = far). */
+  depthMap?: DepthMapSource | null;
+  /** Channel extracted from external image depth map (default 'luma'). */
+  depthChannel: DepthChannel;
+  /** Invert depth map near/far polarity (default false). */
+  invertDepth: boolean;
+  /** Blend strength between external 3D depth map and procedural relief (0..1, default 1.0). */
+  depthMapStrength: number;
 }
 
 export interface VoxelCloud {
@@ -83,6 +118,18 @@ export interface EngineSettings {
   keyTolerance: number;
   interactive: boolean;
   motionWake: number;
+  /** True 3D Z-axis separation factor (0 = classic 2.5D rooted relief, >0 = detached 3D depth volume). */
+  depthElevation: number;
+  /** Invert external/auto 3D depth map near/far polarity. */
+  invertDepth: boolean;
+  /** Color channel used when sampling an external depth map image. */
+  depthChannel: DepthChannel;
+  /** Blend factor of external 3D depth map vs procedural relief. */
+  depthMapStrength: number;
+  /** 3rd-dimension animation behavior along Z and depth strata. */
+  depthAnimation: DepthAnimationMode;
+  /** Amplitude multiplier for 3rd-dimension Z-axis wave/strata motion. */
+  zMotion: number;
 }
 
 export interface PresetDefinition {

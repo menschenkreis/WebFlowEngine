@@ -1,6 +1,6 @@
 import { FluidField2D } from './FluidField2D';
-import { renderPixelTextToCloud } from './PixelFontRenderer';
-import { voxelizeImage } from './PngVoxelizer';
+import { renderPixelTextToCloud, renderPixelTextToGrid } from './PixelFontRenderer';
+import { buildVoxelCloudFromGrid, sampleDepthMapToGrid, voxelizeImage } from './PngVoxelizer';
 import { DEFAULT_SETTINGS, FLOW_PRESETS } from './presets';
 import {
   STARDUST_FRAGMENT_SHADER,
@@ -9,6 +9,9 @@ import {
   VOXEL_VERTEX_SHADER,
 } from './shaders';
 import type {
+  DepthAnimationMode,
+  DepthChannel,
+  DepthMapSource,
   EngineSettings,
   FlowPresetId,
   ImageSource,
@@ -17,6 +20,21 @@ import type {
   VoxelShape,
 } from './types';
 import { getVoxelGeometry } from './VoxelGeometry';
+
+function depthAnimToFloat(mode: DepthAnimationMode): number {
+  switch (mode) {
+    case 'relief':
+      return 0.0;
+    case 'floating':
+      return 1.0;
+    case 'parallax-wave':
+      return 2.0;
+    case 'z-ripple':
+      return 3.0;
+    case 'strata-orbit':
+      return 4.0;
+  }
+}
 
 interface GLPrograms {
   voxelProg: WebGLProgram;
@@ -34,6 +52,9 @@ interface GLPrograms {
     uBloomPulse: WebGLUniformLocation | null;
     uBloomCenter: WebGLUniformLocation | null;
     uSpecular: WebGLUniformLocation | null;
+    uDepthElevation: WebGLUniformLocation | null;
+    uZMotion: WebGLUniformLocation | null;
+    uDepthAnimMode: WebGLUniformLocation | null;
   };
   moteProg: WebGLProgram;
   moteUniforms: {
@@ -101,6 +122,9 @@ function getSharedPrograms(gl: WebGL2RenderingContext): GLPrograms {
       uBloomPulse: gl.getUniformLocation(voxelProg, 'uBloomPulse'),
       uBloomCenter: gl.getUniformLocation(voxelProg, 'uBloomCenter'),
       uSpecular: gl.getUniformLocation(voxelProg, 'uSpecular'),
+      uDepthElevation: gl.getUniformLocation(voxelProg, 'uDepthElevation'),
+      uZMotion: gl.getUniformLocation(voxelProg, 'uZMotion'),
+      uDepthAnimMode: gl.getUniformLocation(voxelProg, 'uDepthAnimMode'),
     },
     moteProg,
     moteUniforms: {
@@ -197,6 +221,11 @@ export class VoxelEngine {
 
   private currentSource: ImageSource | null = null;
   private currentTextSource: { text: string; opts: Partial<TextVoxelOptions> } | null = null;
+  private currentDepthMap: DepthMapSource | null = null;
+  private liveDepthGrid: Float32Array | null = null;
+  private liveDepthCols = 0;
+  private liveDepthRows = 0;
+  private liveDepthGen = 0;
   private fromCloud: VoxelCloud | null = null;
   private toCloud: VoxelCloud | null = null;
   private instanceCount = 0;
@@ -341,6 +370,22 @@ export class VoxelEngine {
       this.liveAspect = cols / Math.max(1, rows);
     }
 
+    if (
+      this.currentDepthMap &&
+      (this.liveDepthCols !== cols || this.liveDepthRows !== rows || !this.liveDepthGrid)
+    ) {
+      this.ensureLiveDepthGrid(cols, rows);
+    }
+
+    const activeLiveDepth =
+      this.currentDepthMap &&
+      this.liveDepthGrid &&
+      this.liveDepthCols === cols &&
+      this.liveDepthRows === rows
+        ? this.liveDepthGrid
+        : null;
+    const depthStrength = Math.max(0, Math.min(1, this.settings.depthMapStrength));
+
     const lum = this.liveLumBuf;
     const mask = this.liveMaskBuf;
     const heights = this.liveHeightBuf;
@@ -382,10 +427,13 @@ export class VoxelEngine {
         const minC = Math.min(r, g, b);
         const sat = maxC > 0.001 ? (maxC - minC) / maxC : 0;
 
-        // Edge cushion + bright embossed relief
+        // Edge cushion + bright embossed relief (blended with 3D depth map when present)
         const edgeDist = Math.min(x, cols - 1 - x, y, rows - 1 - y);
         const edgeFactor = Math.min(1, edgeDist / 3.0);
-        heights[idx] = Math.max(0.08, (0.32 * edgeFactor + 0.48 * l + 0.24 * sat) * aNorm);
+        const baseH = Math.max(0.08, (0.32 * edgeFactor + 0.48 * l + 0.24 * sat) * aNorm);
+        heights[idx] = activeLiveDepth
+          ? Math.max(0.04, (baseH * (1 - depthStrength) + activeLiveDepth[idx] * depthStrength) * aNorm)
+          : baseH;
 
         const energy = l * aNorm + 0.15 * aNorm;
         const delta = energy - prevLum[idx];
@@ -452,7 +500,9 @@ export class VoxelEngine {
         this.bufToMeta[p4] = ao;
         this.bufToMeta[p4 + 1] = 1.0;
         this.bufToMeta[p4 + 2] = seed;
-        this.bufToMeta[p4 + 3] = 1.0;
+        this.bufToMeta[p4 + 3] = activeLiveDepth
+          ? activeLiveDepth[idx]
+          : Math.max(0, Math.min(1, hSelf));
         outIdx++;
       }
     }
@@ -486,6 +536,94 @@ export class VoxelEngine {
     }
   }
 
+  private ensureLiveDepthGrid(cols: number, rows: number): void {
+    const map = this.currentDepthMap;
+    if (!map) return;
+    this.liveDepthCols = cols;
+    this.liveDepthRows = rows;
+    const gen = ++this.liveDepthGen;
+    void sampleDepthMapToGrid(
+      map,
+      cols,
+      rows,
+      this.settings.depthChannel,
+      this.settings.invertDepth,
+    ).then((sampled) => {
+      if (gen === this.liveDepthGen && this.currentDepthMap === map) {
+        this.liveDepthGrid = sampled;
+      }
+    });
+  }
+
+  getDepthMap(): DepthMapSource | null {
+    return this.currentDepthMap;
+  }
+
+  async setDepthMap(
+    source: DepthMapSource | null,
+    opts: {
+      invert?: boolean;
+      channel?: DepthChannel;
+      strength?: number;
+      elevation?: number;
+      autoEnableDepthMode?: boolean;
+    } = {},
+  ): Promise<void> {
+    this.currentDepthMap = source;
+    this.liveDepthGrid = null;
+    this.liveDepthCols = 0;
+    this.liveDepthRows = 0;
+    this.liveDepthGen++;
+
+    if (opts.invert !== undefined) this.settings.invertDepth = opts.invert;
+    if (opts.channel !== undefined) this.settings.depthChannel = opts.channel;
+    if (opts.strength !== undefined) this.settings.depthMapStrength = opts.strength;
+    if (opts.elevation !== undefined) {
+      this.settings.depthElevation = opts.elevation;
+    } else if (source && this.settings.depthElevation < 0.08) {
+      this.settings.depthElevation = 0.78;
+    }
+    if (opts.autoEnableDepthMode !== false && source) {
+      this.settings.depthMode = 'depth-map';
+    }
+
+    if (this.currentSource) {
+      await this.loadImage(this.currentSource, false);
+    } else if (this.currentTextSource) {
+      this.loadText(this.currentTextSource.text, this.currentTextSource.opts, false);
+    }
+  }
+
+  async loadImageWithDepth(
+    source: ImageSource,
+    depthMap: DepthMapSource,
+    animateMorph = false,
+  ): Promise<void> {
+    this.currentDepthMap = depthMap;
+    this.liveDepthGrid = null;
+    if (this.settings.depthElevation < 0.08) {
+      this.settings.depthElevation = 0.78;
+    }
+    this.settings.depthMode = 'depth-map';
+    await this.loadImage(source, animateMorph);
+  }
+
+  async clearDepthMap(): Promise<void> {
+    this.currentDepthMap = null;
+    this.liveDepthGrid = null;
+    this.liveDepthCols = 0;
+    this.liveDepthRows = 0;
+    this.liveDepthGen++;
+    if (this.settings.depthMode === 'depth-map') {
+      this.settings.depthMode = 'sculpt';
+    }
+    if (this.currentSource) {
+      await this.loadImage(this.currentSource, false);
+    } else if (this.currentTextSource) {
+      this.loadText(this.currentTextSource.text, this.currentTextSource.opts, false);
+    }
+  }
+
   setPreset(presetId: FlowPresetId): void {
     const def = FLOW_PRESETS[presetId];
     if (!def) return;
@@ -498,12 +636,22 @@ export class VoxelEngine {
       (partial.depthMode !== undefined && partial.depthMode !== this.settings.depthMode) ||
       (partial.autoKeyBackdrop !== undefined &&
         partial.autoKeyBackdrop !== this.settings.autoKeyBackdrop) ||
-      (partial.keyTolerance !== undefined && partial.keyTolerance !== this.settings.keyTolerance);
+      (partial.keyTolerance !== undefined && partial.keyTolerance !== this.settings.keyTolerance) ||
+      (partial.invertDepth !== undefined && partial.invertDepth !== this.settings.invertDepth) ||
+      (partial.depthChannel !== undefined && partial.depthChannel !== this.settings.depthChannel) ||
+      (partial.depthMapStrength !== undefined &&
+        partial.depthMapStrength !== this.settings.depthMapStrength);
 
     this.settings = { ...this.settings, ...partial };
+    if (
+      this.liveFrameCallback &&
+      (partial.invertDepth !== undefined || partial.depthChannel !== undefined)
+    ) {
+      this.liveDepthGrid = null;
+    }
     if (needsRevoxelize && this.currentSource) {
       await this.loadImage(this.currentSource, false);
-    } else if (partial.depthMode !== undefined && this.currentTextSource) {
+    } else if (needsRevoxelize && this.currentTextSource) {
       this.loadText(this.currentTextSource.text, this.currentTextSource.opts, false);
     }
   }
@@ -518,29 +666,64 @@ export class VoxelEngine {
     this.liveGridRows = 0;
     this.currentSource = null;
     this.currentTextSource = { text, opts };
-    ++this.loadGeneration;
+    const gen = ++this.loadGeneration;
 
-    const cloud = renderPixelTextToCloud(text, {
+    const mergedOpts: Partial<TextVoxelOptions> = {
       depthMode: this.settings.depthMode,
       depthScale: 1.0,
       ...opts,
-    });
+    };
 
-    if (animateMorph && this.toCloud) {
-      this.startMorphTo(cloud);
-    } else {
-      this.fromCloud = cloud;
-      this.toCloud = cloud;
-      this.morphProgress = 1;
-      this.morphActive = false;
-      this.packClouds(cloud, cloud);
+    const commitCloud = (cloud: VoxelCloud, morph: boolean): void => {
+      if (morph && this.toCloud) {
+        this.startMorphTo(cloud);
+      } else {
+        this.fromCloud = cloud;
+        this.toCloud = cloud;
+        this.morphProgress = 1;
+        this.morphActive = false;
+        this.packClouds(cloud, cloud);
+      }
+
+      this.onStatsChange?.({
+        voxelCount: cloud.count,
+        cols: cloud.cols,
+        rows: cloud.rows,
+      });
+    };
+
+    const initialCloud = renderPixelTextToCloud(text, mergedOpts, null, this.settings.invertDepth);
+    commitCloud(initialCloud, animateMorph);
+
+    if (this.currentDepthMap) {
+      const depthSource = this.currentDepthMap;
+      const { grid, opts: resolvedOpts, sourceKey } = renderPixelTextToGrid(text, mergedOpts);
+      void sampleDepthMapToGrid(
+        depthSource,
+        grid.cols,
+        grid.rows,
+        this.settings.depthChannel,
+        this.settings.invertDepth,
+      ).then((sampled) => {
+        if (gen !== this.loadGeneration || this.currentDepthMap !== depthSource) return;
+        const depthCloud = buildVoxelCloudFromGrid(
+          grid,
+          {
+            resolution: Math.max(grid.cols, grid.rows),
+            alphaThreshold: 24,
+            depthMode: resolvedOpts.depthMode,
+            autoKeyBackdrop: false,
+            keyTolerance: 28,
+            depthScale: resolvedOpts.depthScale,
+            invertDepth: this.settings.invertDepth,
+            depthMapStrength: this.settings.depthMapStrength,
+          },
+          `${sourceKey}::extdepth`,
+          sampled,
+        );
+        commitCloud(depthCloud, false);
+      });
     }
-
-    this.onStatsChange?.({
-      voxelCount: cloud.count,
-      cols: cloud.cols,
-      rows: cloud.rows,
-    });
   }
 
   morphToText(text: string, opts: Partial<TextVoxelOptions> = {}): void {
@@ -560,6 +743,10 @@ export class VoxelEngine {
       autoKeyBackdrop: this.settings.autoKeyBackdrop,
       keyTolerance: this.settings.keyTolerance,
       depthScale: 1.0,
+      depthMap: this.currentDepthMap,
+      depthChannel: this.settings.depthChannel,
+      invertDepth: this.settings.invertDepth,
+      depthMapStrength: this.settings.depthMapStrength,
     });
     if (gen !== this.loadGeneration) return;
 
@@ -658,8 +845,9 @@ export class VoxelEngine {
     if (!this.settings.interactive) return;
     this.pointerU = u;
     this.pointerV = v;
-    this.targetTiltY = (u - 0.5) * 0.42 * this.settings.tiltStrength;
-    this.targetTiltX = (v - 0.5) * 0.42 * this.settings.tiltStrength;
+    const maxTilt = 0.42 + Math.min(0.24, this.settings.depthElevation * 0.16);
+    this.targetTiltY = (u - 0.5) * maxTilt * this.settings.tiltStrength;
+    this.targetTiltX = (v - 0.5) * maxTilt * this.settings.tiltStrength;
     this.fluid.splat(u, v, du * 16.0, -dv * 16.0, 0.16, 1.1);
   }
 
@@ -933,9 +1121,10 @@ export class VoxelEngine {
     buildPerspectiveMatrix(Math.min(Math.PI * 0.42, fovRad), aspect, 0.5, 20.0, this.projMat);
     multiplyMat4(this.projMat, this.viewMat, this.viewProjMat);
 
-    // Subtle organic idle 2.5D breathing tilt layered under pointer tilt
-    const idleTiltX = Math.sin(this.time * 0.55) * 0.032 * this.settings.flowAmplitude;
-    const idleTiltY = Math.cos(this.time * 0.42) * 0.045 * this.settings.flowAmplitude;
+    // Subtle organic idle 2.5D/3D breathing tilt layered under pointer tilt
+    const depthSwayBoost = 1.0 + Math.min(1.0, this.settings.depthElevation) * 0.85;
+    const idleTiltX = Math.sin(this.time * 0.55) * 0.032 * this.settings.flowAmplitude * depthSwayBoost;
+    const idleTiltY = Math.cos(this.time * 0.42) * 0.045 * this.settings.flowAmplitude * depthSwayBoost;
     buildRotationMat3(this.tiltX + idleTiltX, this.tiltY + idleTiltY, this.rotMat3);
 
     const cloud = this.toCloud ?? this.fromCloud;
@@ -961,6 +1150,9 @@ export class VoxelEngine {
     gl.uniform1f(vu.uBloomPulse, this.bloomPulse);
     gl.uniform2f(vu.uBloomCenter, this.bloomU, this.bloomV);
     gl.uniform1f(vu.uSpecular, this.settings.specular);
+    gl.uniform1f(vu.uDepthElevation, this.settings.depthElevation);
+    gl.uniform1f(vu.uZMotion, this.settings.zMotion);
+    gl.uniform1f(vu.uDepthAnimMode, depthAnimToFloat(this.settings.depthAnimation));
 
     gl.drawElementsInstanced(
       gl.TRIANGLES,

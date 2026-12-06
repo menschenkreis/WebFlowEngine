@@ -77,6 +77,7 @@ async function run() {
       'webflow_generate_lottie',
       'webflow_export_handover',
       'webflow_render_text_config',
+      'webflow_depth_map_config',
     ]);
 
     // 3. Resources list & read
@@ -171,8 +172,28 @@ async function run() {
     assert.ok(textData.htmlSnippet.includes('font="oracle-serif"'));
     assert.ok(fs.existsSync(textOut));
 
+    // 10. webflow_depth_map_config
+    const depthOut = path.join(tmpDir, 'depth3d.json');
+    const depthCall = await client.call('tools/call', {
+      name: 'webflow_depth_map_config',
+      arguments: {
+        src: './cards/venus/witch.png',
+        depthMap: './cards/venus/witch-depth.png',
+        depthElevation: 0.92,
+        depthAnimation: 'strata-orbit',
+        zMotion: 1.2,
+        outputPath: depthOut,
+      },
+    });
+    const depthData = JSON.parse(depthCall.content[0].text);
+    assert.equal(depthData.depthAnimation, 'strata-orbit');
+    assert.equal(depthData.config.depth3d.depthElevation, 0.92);
+    assert.ok(depthData.htmlSnippet.includes('depth-map="./cards/venus/witch-depth.png"'));
+    assert.ok(depthData.htmlSnippet.includes('depth-animation="strata-orbit"'));
+    assert.ok(fs.existsSync(depthOut));
+
     assert.equal(client.getStderr(), '');
-    console.log('ALL MCP TESTS PASSED (6 tools, 3 resources, CLI handover & text verified)');
+    console.log('ALL MCP TESTS PASSED (7 tools, 3 resources, CLI handover, text & depth3d verified)');
   } finally {
     client.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

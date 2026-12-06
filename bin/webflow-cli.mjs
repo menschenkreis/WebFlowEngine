@@ -5,6 +5,7 @@ import {
   generateLottie,
   getAssetBundle,
   listAssets,
+  renderDepthMapConfig,
   renderTextConfig,
 } from '../mcp/tools.mjs';
 
@@ -39,6 +40,7 @@ Commands:
   lottie --name <name> [--motif trim-ring|orb-orbit|starburst|pulse-heart|wave-ribbon|crescent-moon|eclipse-halo] [--out <file>]
   handover --out <dir> [--pack know-thyself|venus|mars|ui-emblems|runtime-only] [--base .] [--no-runtime]
   text --text <str> [--font oracle-serif|pixel-grotesk|arcade-bold|silkscreen] [--palette oracle-gold|flowstate|celestial|ember|ivory] [--scale 2] [--spacing 1] [--preset liquid-silk] [--out <file>]
+  depth --src <url> [--depth-map <url>] [--depth-preset custom|auto-3d|orb-sphere|z-ripple|portal-stage] [--elevation 0.88] [--anim parallax-wave|floating|z-ripple|strata-orbit|relief] [--z-motion 1.0] [--invert] [--out <file>]
 `);
 }
 
@@ -100,6 +102,22 @@ try {
         preset: flags.preset ?? 'liquid-silk',
         shape: flags.shape ?? 'bevel',
         depthMode: flags['depth-mode'] ?? 'sculpt',
+        outputPath: flags.out,
+      });
+      break;
+    case 'depth':
+      out = renderDepthMapConfig({
+        src: flags.src ?? positional[0] ?? './cards/venus/witch.png',
+        depthMap: flags['depth-map'] ?? null,
+        depthPreset: flags['depth-preset'] ?? (flags['depth-map'] ? 'custom' : 'auto-3d'),
+        depthElevation: flags.elevation ? Number(flags.elevation) : 0.88,
+        depthAnimation: flags.anim ?? 'parallax-wave',
+        zMotion: flags['z-motion'] ? Number(flags['z-motion']) : 1.0,
+        depthChannel: flags.channel ?? 'luma',
+        invertDepth: Boolean(flags.invert),
+        preset: flags.preset ?? 'flowstate',
+        shape: flags.shape ?? 'bevel',
+        resolution: flags.res ? Number(flags.res) : 84,
         outputPath: flags.out,
       });
       break;

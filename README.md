@@ -105,6 +105,7 @@ Or locally from a cloned repo:
 - `webflow_generate_lottie` — Synthesize a Bodymovin v5.7.4 Lottie `.json` kinetic sigil (`orb-orbit`, `trim-ring`, `starburst`, `pulse-heart`, `wave-ribbon`, `crescent-moon`, `eclipse-halo`)
 - `webflow_export_handover` — Export `webflow-engine.js` + cards + Lotties + `manifest.json` + `HANDOVER.md` straight into another repo
 - `webflow_render_text_config` — Generate pixel-compatible 2.5D Voxel Text Scene JSON & `<voxel-art>` snippets (`oracle-serif`, `pixel-grotesk`, `arcade-bold`, `silkscreen`)
+- `webflow_depth_map_config` — Generate true 3D depth-map Scene JSON & `<voxel-art>` snippets (`parallax-wave`, `floating`, `z-ripple`, `strata-orbit`)
 
 ### Available MCP Resources
 - `webflow://manifest` (`application/json`)
@@ -119,6 +120,29 @@ npm run export -- bundle witch
 npm run export -- lottie --name "Oracle Halo" --motif trim-ring --out ./halo.json
 npm run export -- handover --pack know-thyself --out ../my-site/assets/webflow --base /assets/webflow
 npm run export -- text --text "KNOW\nTHYSELF" --font oracle-serif --palette oracle-gold
+npm run export -- depth --src ./cards/venus/witch.png --depth-map ./cards/venus/witch-depth.png --elevation 0.9 --anim parallax-wave
+```
+
+### 3D Depth Maps & Z-Axis Animation
+
+Lift voxels out of the 2.5D plane into true 3D Z-space using any grayscale depth PNG, normalized `DepthMapGrid`, or procedural depth preset (`auto-3d`, `orb-sphere`, `z-ripple`, `portal-stage`) with Z-axis animation (`parallax-wave`, `floating`, `z-ripple`, `strata-orbit`):
+
+```html
+<voxel-art
+  src="./artwork.png"
+  depth-map="./artwork-depth.png"
+  depth-mode="depth-map"
+  depth-elevation="0.90"
+  depth-animation="parallax-wave"
+  z-motion="1.15"
+  preset="flowstate"
+></voxel-art>
+```
+
+Or programmatically:
+
+```js
+await el.loadWithDepthMap('./artwork.png', './artwork-depth.png');
 ```
 
 ### Pixel-Compatible Voxel Text

@@ -6,6 +6,9 @@ import {
 import { voxelizeImage } from './PngVoxelizer';
 import { sharedVoxelStage, type StageClient } from './SharedVoxelStage';
 import type {
+  DepthAnimationMode,
+  DepthChannel,
+  DepthMapSource,
   DepthMode,
   EngineSettings,
   FlowPresetId,
@@ -72,6 +75,12 @@ export class VoxelArtElement extends HTMLElement {
     'palette',
     'pixel-scale',
     'letter-spacing',
+    'depth-map',
+    'depth-elevation',
+    'depth-animation',
+    'z-motion',
+    'invert-depth',
+    'depth-channel',
   ];
 
   readonly engine = new VoxelEngine();
@@ -267,6 +276,40 @@ export class VoxelArtElement extends HTMLElement {
         }
         break;
       }
+      case 'depth-map':
+        if (newVal) {
+          void this.engine.setDepthMap(newVal);
+        } else {
+          void this.engine.clearDepthMap();
+        }
+        break;
+      case 'depth-elevation': {
+        const el = Number(newVal);
+        if (Number.isFinite(el)) {
+          void this.engine.setSettings({ depthElevation: el });
+        }
+        break;
+      }
+      case 'depth-animation':
+        if (newVal) {
+          void this.engine.setSettings({ depthAnimation: newVal as DepthAnimationMode });
+        }
+        break;
+      case 'z-motion': {
+        const zm = Number(newVal);
+        if (Number.isFinite(zm)) {
+          void this.engine.setSettings({ zMotion: zm });
+        }
+        break;
+      }
+      case 'invert-depth':
+        void this.engine.setSettings({ invertDepth: this.hasAttribute('invert-depth') });
+        break;
+      case 'depth-channel':
+        if (newVal) {
+          void this.engine.setSettings({ depthChannel: newVal as DepthChannel });
+        }
+        break;
     }
   }
 
@@ -287,9 +330,30 @@ export class VoxelArtElement extends HTMLElement {
     if (stardust && Number.isFinite(Number(stardust))) partial.stardust = Number(stardust);
     if (this.hasAttribute('auto-key')) partial.autoKeyBackdrop = true;
     if (this.getAttribute('interactive') === 'false') partial.interactive = false;
+    const depthElev = this.getAttribute('depth-elevation');
+    if (depthElev && Number.isFinite(Number(depthElev))) {
+      partial.depthElevation = Number(depthElev);
+    }
+    const depthAnim = this.getAttribute('depth-animation') as DepthAnimationMode | null;
+    if (depthAnim) partial.depthAnimation = depthAnim;
+    const zMotion = this.getAttribute('z-motion');
+    if (zMotion && Number.isFinite(Number(zMotion))) partial.zMotion = Number(zMotion);
+    if (this.hasAttribute('invert-depth')) partial.invertDepth = true;
+    const depthChannel = this.getAttribute('depth-channel') as DepthChannel | null;
+    if (depthChannel) partial.depthChannel = depthChannel;
     this.engine.paused = this.hasAttribute('paused');
 
     this.engine.settings = { ...this.engine.settings, ...partial };
+
+    const depthMapAttr = this.getAttribute('depth-map');
+    if (depthMapAttr) {
+      if (!depthElev) {
+        this.engine.settings.depthElevation = 0.78;
+      }
+      void this.engine.setDepthMap(depthMapAttr, {
+        autoEnableDepthMode: !depthMode,
+      });
+    }
 
     const src = this.getAttribute('src');
     if (src) {
@@ -494,6 +558,10 @@ export class VoxelArtElement extends HTMLElement {
           depthMode: s.depthMode,
           autoKeyBackdrop: s.autoKeyBackdrop,
           keyTolerance: s.keyTolerance,
+          depthMap: this.engine.getDepthMap(),
+          depthChannel: s.depthChannel,
+          invertDepth: s.invertDepth,
+          depthMapStrength: s.depthMapStrength,
         });
       }
 
@@ -669,6 +737,34 @@ export class VoxelArtElement extends HTMLElement {
 
   morphToText(text: string, opts: Partial<TextVoxelOptions> = {}): void {
     this.setText(text, opts, true);
+  }
+
+  // Public 3D Depth Map API
+  setDepthMap(
+    source: DepthMapSource | null,
+    opts?: {
+      invert?: boolean;
+      channel?: DepthChannel;
+      strength?: number;
+      elevation?: number;
+      autoEnableDepthMode?: boolean;
+    },
+  ): Promise<void> {
+    return this.engine.setDepthMap(source, opts);
+  }
+
+  loadWithDepthMap(
+    source: ImageSource,
+    depthMap: DepthMapSource,
+    animateMorph = false,
+  ): Promise<void> {
+    this.textValue = null;
+    this.clearKineticClip();
+    return this.engine.loadImageWithDepth(source, depthMap, animateMorph);
+  }
+
+  clearDepthMap(): Promise<void> {
+    return this.engine.clearDepthMap();
   }
 
   // Public JS API
