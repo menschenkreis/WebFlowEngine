@@ -9,6 +9,7 @@ import {
   listAssets,
   PRESETS_CATALOG,
   readManifest,
+  renderTextConfig,
 } from './tools.mjs';
 
 const SERVER_INFO = {
@@ -150,6 +151,46 @@ const TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: 'webflow_render_text_config',
+    description:
+      'Generate a pixel-compatible WebFlowEngine Voxel Text configuration, Scene JSON, and ready-to-drop <voxel-art> HTML/JS snippets using integer-grid bitmap fonts.',
+    inputSchema: {
+      type: 'object',
+      required: ['text'],
+      properties: {
+        text: { type: 'string', description: 'Text to sculpt in 2.5D voxels (use \\n for line breaks).' },
+        font: {
+          type: 'string',
+          enum: ['oracle-serif', 'pixel-grotesk', 'arcade-bold', 'silkscreen'],
+          description: 'Pixel-compatible font face (default: oracle-serif).',
+        },
+        palette: {
+          type: 'string',
+          enum: ['oracle-gold', 'flowstate', 'celestial', 'ember', 'ivory'],
+          description: 'Curated voxel gradient palette (default: oracle-gold).',
+        },
+        pixelScale: { type: 'number', description: 'Integer pixel upscaling factor 1-3 (default: 2).' },
+        letterSpacing: { type: 'number', description: 'Pixel gap between glyphs 0-4 (default: 1).' },
+        preset: {
+          type: 'string',
+          enum: ['liquid-silk', 'flowstate', 'relief', 'vortex', 'calm'],
+          description: 'Fluid motion preset (default: liquid-silk).',
+        },
+        shape: {
+          type: 'string',
+          enum: ['cube', 'bevel', 'column', 'orb'],
+          description: 'Voxel geometry shape (default: bevel).',
+        },
+        depthMode: {
+          type: 'string',
+          enum: ['relief', 'extrude', 'sculpt'],
+          description: '2.5D sculpting depth mode (default: sculpt).',
+        },
+        outputPath: { type: 'string', description: 'Optional file path to write the Scene JSON.' },
+      },
+    },
+  },
 ];
 
 const RESOURCES = [
@@ -232,6 +273,9 @@ function handleRequest(req) {
           break;
         case 'webflow_export_handover':
           data = exportHandover(args);
+          break;
+        case 'webflow_render_text_config':
+          data = renderTextConfig(args);
           break;
         default:
           return sendError(id, -32601, `Unknown tool: ${toolName}`);

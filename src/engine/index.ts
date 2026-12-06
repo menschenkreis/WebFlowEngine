@@ -7,6 +7,13 @@ export {
   LottieVoxelPlayer,
   parseLottieJson,
 } from './LottieVoxelPlayer';
+export {
+  PIXEL_FONT_LIST,
+  type PixelFontMeta,
+  renderPixelTextToCloud,
+  TEXT_PALETTE_LIST,
+  type TextPaletteMeta,
+} from './PixelFontRenderer';
 export { buildVoxelCloudFromGrid, clearVoxelCache, voxelizeImage } from './PngVoxelizer';
 export { DEFAULT_SETTINGS, FLOW_PRESETS, PRESET_LIST } from './presets';
 export { sharedVoxelStage } from './SharedVoxelStage';
@@ -16,7 +23,10 @@ export type {
   FlowPresetId,
   ImageSource,
   LottieTriggerMode,
+  PixelFontId,
   PresetDefinition,
+  TextPaletteId,
+  TextVoxelOptions,
   VoxelCloud,
   VoxelShape,
   VoxelizerOptions,

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -113,6 +113,15 @@
               >
                 Lottie Kinetic
               </button>
+              <button
+                type="button"
+                id="mode-tab-text"
+                class="mode-tab"
+                role="tab"
+                aria-selected="false"
+              >
+                Voxel Text
+              </button>
             </div>
 
             <div id="hero-dropzone" class="hero-stage" role="region" aria-label="Interactive voxel stage">
@@ -215,6 +224,39 @@
               </div>
 
               <div class="morph-bar" id="lottie-clip-pills" role="group" aria-label="Lottie kinetic clips"></div>
+            </div>
+
+            <!-- Pixel-Compatible Voxel Text Controls -->
+            <div id="text-controls-wrap" class="mode-controls-wrap" hidden>
+              <div class="text-editor-bar">
+                <textarea
+                  id="voxel-text-input"
+                  class="voxel-text-input"
+                  rows="2"
+                  maxlength="80"
+                  aria-label="Voxel text content"
+                >KNOW&#10;THYSELF</textarea>
+                <div class="text-selects">
+                  <select id="text-font-select" class="mini-select" aria-label="Pixel font">
+                    <option value="oracle-serif" selected>Oracle Serif</option>
+                    <option value="pixel-grotesk">Pixel Grotesk</option>
+                    <option value="arcade-bold">Arcade Bold</option>
+                    <option value="silkscreen">Silkscreen</option>
+                  </select>
+                  <select id="text-palette-select" class="mini-select" aria-label="Text color palette">
+                    <option value="oracle-gold" selected>Oracle Gold</option>
+                    <option value="flowstate">Flowstate</option>
+                    <option value="celestial">Celestial</option>
+                    <option value="ember">Ember</option>
+                    <option value="ivory">Ivory Print</option>
+                  </select>
+                  <select id="text-scale-select" class="mini-select" aria-label="Voxel pixel scale">
+                    <option value="1">1× Grid</option>
+                    <option value="2" selected>2× Sculpt</option>
+                  </select>
+                </div>
+              </div>
+              <div class="morph-bar" id="text-phrase-pills" role="group" aria-label="Preset voxel phrases"></div>
             </div>
 
             <!-- Flowstate-style Floating Motion Preset Pill Bar -->
@@ -490,6 +532,29 @@
               <span class="deck-arrow" aria-hidden="true">◌</span>
             </div>
           </div>
+        </div>
+
+        <!-- 1.8 Interactive Voxel Typography Showcase -->
+        <div class="showcase-block">
+          <h3 class="block-title">
+            Pixel-Compatible Voxel Typography
+            <span class="block-hint">(integer-grid bitmap fonts · click to liquid-morph phrases)</span>
+          </h3>
+          <button type="button" class="typography-showcase-card" id="voxel-text-showcase">
+            <voxel-art
+              id="showcase-voxel-text"
+              text="KNOW\nTHYSELF"
+              font="oracle-serif"
+              palette="oracle-gold"
+              pixel-scale="2"
+              preset="liquid-silk"
+              shape="bevel"
+              stardust="0.24"
+            ></voxel-art>
+            <span class="typography-caption" id="typography-caption">
+              Oracle Serif · 7×9 Integer Pixel Grid · Click to morph
+            </span>
+          </button>
         </div>
 
         <!-- 2. Know Thyself — Complete 28-Card Oracle Asset Pack -->

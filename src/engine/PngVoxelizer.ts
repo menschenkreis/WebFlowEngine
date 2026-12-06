@@ -9,7 +9,7 @@ const DEFAULT_VOXELIZER_OPTIONS: VoxelizerOptions = {
   depthScale: 1.0,
 };
 
-interface DecodedGrid {
+export interface DecodedGrid {
   cols: number;
   rows: number;
   aspect: number;

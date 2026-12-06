@@ -1,4 +1,5 @@
 import { FluidField2D } from './FluidField2D';
+import { renderPixelTextToCloud } from './PixelFontRenderer';
 import { voxelizeImage } from './PngVoxelizer';
 import { DEFAULT_SETTINGS, FLOW_PRESETS } from './presets';
 import {
@@ -7,7 +8,14 @@ import {
   VOXEL_FRAGMENT_SHADER,
   VOXEL_VERTEX_SHADER,
 } from './shaders';
-import type { EngineSettings, FlowPresetId, ImageSource, VoxelCloud, VoxelShape } from './types';
+import type {
+  EngineSettings,
+  FlowPresetId,
+  ImageSource,
+  TextVoxelOptions,
+  VoxelCloud,
+  VoxelShape,
+} from './types';
 import { getVoxelGeometry } from './VoxelGeometry';
 
 interface GLPrograms {
@@ -188,6 +196,7 @@ export class VoxelEngine {
   paused = false;
 
   private currentSource: ImageSource | null = null;
+  private currentTextSource: { text: string; opts: Partial<TextVoxelOptions> } | null = null;
   private fromCloud: VoxelCloud | null = null;
   private toCloud: VoxelCloud | null = null;
   private instanceCount = 0;
@@ -494,13 +503,55 @@ export class VoxelEngine {
     this.settings = { ...this.settings, ...partial };
     if (needsRevoxelize && this.currentSource) {
       await this.loadImage(this.currentSource, false);
+    } else if (partial.depthMode !== undefined && this.currentTextSource) {
+      this.loadText(this.currentTextSource.text, this.currentTextSource.opts, false);
     }
+  }
+
+  loadText(
+    text: string,
+    opts: Partial<TextVoxelOptions> = {},
+    animateMorph = false,
+  ): void {
+    this.liveFrameCallback = null;
+    this.liveGridCols = 0;
+    this.liveGridRows = 0;
+    this.currentSource = null;
+    this.currentTextSource = { text, opts };
+    ++this.loadGeneration;
+
+    const cloud = renderPixelTextToCloud(text, {
+      depthMode: this.settings.depthMode,
+      depthScale: 1.0,
+      ...opts,
+    });
+
+    if (animateMorph && this.toCloud) {
+      this.startMorphTo(cloud);
+    } else {
+      this.fromCloud = cloud;
+      this.toCloud = cloud;
+      this.morphProgress = 1;
+      this.morphActive = false;
+      this.packClouds(cloud, cloud);
+    }
+
+    this.onStatsChange?.({
+      voxelCount: cloud.count,
+      cols: cloud.cols,
+      rows: cloud.rows,
+    });
+  }
+
+  morphToText(text: string, opts: Partial<TextVoxelOptions> = {}): void {
+    this.loadText(text, opts, true);
   }
 
   async loadImage(source: ImageSource, animateMorph = false): Promise<void> {
     this.liveFrameCallback = null;
     this.liveGridCols = 0;
     this.liveGridRows = 0;
+    this.currentTextSource = null;
     const gen = ++this.loadGeneration;
     this.currentSource = source;
     const cloud = await voxelizeImage(source, {

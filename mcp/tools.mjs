@@ -850,3 +850,102 @@ el.loadLottieJson(lottie, { trigger: 'hover', speed: 1.0 });
     runtimePath: includeRuntime ? path.join(absTarget, 'webflow-engine.js') : null,
   };
 }
+
+const PIXEL_FONTS_CATALOG = {
+  'oracle-serif': { label: 'Oracle Serif', cellSpec: '7x9 integer pixel grid', pixelAligned: true },
+  'pixel-grotesk': { label: 'Pixel Grotesk', cellSpec: '5x7 integer pixel grid', pixelAligned: true },
+  'arcade-bold': { label: 'Arcade Bold', cellSpec: '7x7 integer pixel grid', pixelAligned: true },
+  silkscreen: { label: 'Silkscreen', cellSpec: 'Pixel-snapped bitmap rasterizer', pixelAligned: true },
+};
+
+const TEXT_PALETTES_CATALOG = ['oracle-gold', 'flowstate', 'celestial', 'ember', 'ivory'];
+
+export function renderTextConfig(options = {}) {
+  const {
+    text = 'KNOW\\nTHYSELF',
+    font = 'oracle-serif',
+    palette = 'oracle-gold',
+    pixelScale = 2,
+    letterSpacing = 1,
+    preset = 'liquid-silk',
+    shape = 'bevel',
+    depthMode = 'sculpt',
+    outputPath,
+  } = options;
+
+  const fontMeta = PIXEL_FONTS_CATALOG[font];
+  if (!fontMeta) {
+    throw new Error(
+      `Unsupported pixel font "${font}". Valid fonts: ${Object.keys(PIXEL_FONTS_CATALOG).join(', ')}`,
+    );
+  }
+  if (!TEXT_PALETTES_CATALOG.includes(palette)) {
+    throw new Error(
+      `Unsupported text palette "${palette}". Valid palettes: ${TEXT_PALETTES_CATALOG.join(', ')}`,
+    );
+  }
+
+  const presetValues = PRESETS_CATALOG[preset] ?? PRESETS_CATALOG['liquid-silk'];
+  const clampedScale = Math.max(1, Math.min(3, Math.round(Number(pixelScale) || 2)));
+  const clampedSpacing = Math.max(0, Math.min(4, Math.round(Number(letterSpacing) ?? 1)));
+  const normalizedText = String(text).replace(/\\n/g, '\n');
+
+  const config = {
+    engine: 'WebFlowEngine',
+    version: '1.0.0',
+    mode: 'voxel-text',
+    voxel: {
+      preset,
+      shape,
+      resolution: 84,
+      depthMode,
+      depthScale: 1.0,
+      gap: 0.11,
+      specular: presetValues.specular,
+      tiltStrength: presetValues.tiltStrength,
+      autoKeyBackdrop: false,
+    },
+    fluid: {
+      flowSpeed: presetValues.flowSpeed,
+      flowAmplitude: presetValues.flowAmplitude,
+      swirl: presetValues.swirl,
+      viscosity: presetValues.viscosity,
+      linger: presetValues.linger,
+      stardust: presetValues.stardust,
+      bloomIntensity: 0.85,
+      motionWake: 0.75,
+    },
+    text: {
+      content: normalizedText,
+      font,
+      palette,
+      pixelScale: clampedScale,
+      letterSpacing: clampedSpacing,
+    },
+  };
+
+  const escapedAttr = normalizedText.replace(/\n/g, '\\n').replace(/"/g, '&quot;');
+  const htmlSnippet = `<voxel-art text="${escapedAttr}" font="${font}" palette="${palette}" pixel-scale="${clampedScale}" letter-spacing="${clampedSpacing}" preset="${preset}" shape="${shape}" depth-mode="${depthMode}"></voxel-art>`;
+  const jsSnippet = `const el = document.querySelector('voxel-art');\nel.setText(${JSON.stringify(normalizedText)}, { font: '${font}', palette: '${palette}', pixelScale: ${clampedScale}, letterSpacing: ${clampedSpacing} });`;
+
+  let resolvedOutputPath = null;
+  if (outputPath) {
+    resolvedOutputPath = path.resolve(outputPath);
+    fs.mkdirSync(path.dirname(resolvedOutputPath), { recursive: true });
+    fs.writeFileSync(resolvedOutputPath, JSON.stringify(config, null, 2));
+  }
+
+  return {
+    font,
+    fontLabel: fontMeta.label,
+    cellSpec: fontMeta.cellSpec,
+    pixelAligned: fontMeta.pixelAligned,
+    palette,
+    pixelScale: clampedScale,
+    letterSpacing: clampedSpacing,
+    config,
+    htmlSnippet,
+    jsSnippet,
+    outputPath: resolvedOutputPath,
+  };
+}

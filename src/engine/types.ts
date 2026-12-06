@@ -6,6 +6,25 @@ export type FlowPresetId = 'liquid-silk' | 'flowstate' | 'relief' | 'vortex' | '
 
 export type LottieTriggerMode = 'loop' | 'ping-pong' | 'hover' | 'click';
 
+export type PixelFontId = 'oracle-serif' | 'pixel-grotesk' | 'arcade-bold' | 'silkscreen';
+
+export type TextPaletteId = 'oracle-gold' | 'flowstate' | 'celestial' | 'ember' | 'ivory';
+
+export interface TextVoxelOptions {
+  font: PixelFontId;
+  palette: TextPaletteId;
+  /** Integer voxel scale per glyph pixel (1, 2, or 3). */
+  pixelScale: number;
+  /** Extra spacing in glyph pixels between characters. */
+  letterSpacing: number;
+  /** Extra spacing in glyph pixels between lines. */
+  lineSpacing: number;
+  /** Outer padding in grid voxels. */
+  padding: number;
+  depthMode: DepthMode;
+  depthScale: number;
+}
+
 export type ImageSource =
   | string
   | File

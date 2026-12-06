@@ -104,6 +104,7 @@ Or locally from a cloned repo:
 - `webflow_convert_png_batch` — Rapidly optimize a folder/list of PNGs + generate configs, `manifest.json`, and carousel snippets
 - `webflow_generate_lottie` — Synthesize a Bodymovin v5.7.4 Lottie `.json` kinetic sigil (`orb-orbit`, `trim-ring`, `starburst`, `pulse-heart`, `wave-ribbon`, `crescent-moon`, `eclipse-halo`)
 - `webflow_export_handover` — Export `webflow-engine.js` + cards + Lotties + `manifest.json` + `HANDOVER.md` straight into another repo
+- `webflow_render_text_config` — Generate pixel-compatible 2.5D Voxel Text Scene JSON & `<voxel-art>` snippets (`oracle-serif`, `pixel-grotesk`, `arcade-bold`, `silkscreen`)
 
 ### Available MCP Resources
 - `webflow://manifest` (`application/json`)
@@ -117,6 +118,22 @@ npm run export -- list --deck venus
 npm run export -- bundle witch
 npm run export -- lottie --name "Oracle Halo" --motif trim-ring --out ./halo.json
 npm run export -- handover --pack know-thyself --out ../my-site/assets/webflow --base /assets/webflow
+npm run export -- text --text "KNOW\nTHYSELF" --font oracle-serif --palette oracle-gold
+```
+
+### Pixel-Compatible Voxel Text
+
+Sculpt crisp typography directly into 2.5D voxels using integer-grid bitmap fonts (`oracle-serif` 7×9, `pixel-grotesk` 5×7, `arcade-bold` 7×7, and thresholded `silkscreen`) with zero anti-aliasing blur:
+
+```html
+<voxel-art
+  text="KNOW\nTHYSELF"
+  font="oracle-serif"
+  palette="oracle-gold"
+  pixel-scale="2"
+  preset="liquid-silk"
+  shape="bevel"
+></voxel-art>
 ```
 
 ## License

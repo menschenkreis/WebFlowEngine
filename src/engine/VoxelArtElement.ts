@@ -11,6 +11,9 @@ import type {
   FlowPresetId,
   ImageSource,
   LottieTriggerMode,
+  PixelFontId,
+  TextPaletteId,
+  TextVoxelOptions,
   VoxelShape,
 } from './types';
 import { VoxelEngine } from './VoxelEngine';
@@ -64,6 +67,11 @@ export class VoxelArtElement extends HTMLElement {
     'autoplay',
     'interval',
     'pause-on-hover',
+    'text',
+    'font',
+    'palette',
+    'pixel-scale',
+    'letter-spacing',
   ];
 
   readonly engine = new VoxelEngine();
@@ -95,6 +103,10 @@ export class VoxelArtElement extends HTMLElement {
   private lastCarouselTickMs = 0;
   private prewarmedIndex = -1;
   private slideMorphing = false;
+
+  // Voxel text state
+  private textValue: string | null = null;
+  private textOptions: Partial<TextVoxelOptions> = {};
 
   constructor() {
     super();
@@ -221,6 +233,40 @@ export class VoxelArtElement extends HTMLElement {
       case 'pause-on-hover':
         this.pauseOnHover = newVal !== 'false';
         break;
+      case 'text':
+        if (newVal !== null) {
+          this.textValue = newVal.replace(/\\n/g, '\n');
+          this.setText(this.textValue, this.textOptions, true);
+        }
+        break;
+      case 'font':
+        if (newVal) {
+          this.textOptions = { ...this.textOptions, font: newVal as PixelFontId };
+          if (this.textValue !== null) this.setText(this.textValue, this.textOptions, true);
+        }
+        break;
+      case 'palette':
+        if (newVal) {
+          this.textOptions = { ...this.textOptions, palette: newVal as TextPaletteId };
+          if (this.textValue !== null) this.setText(this.textValue, this.textOptions, true);
+        }
+        break;
+      case 'pixel-scale': {
+        const ps = Number(newVal);
+        if (Number.isFinite(ps) && ps >= 1) {
+          this.textOptions = { ...this.textOptions, pixelScale: ps };
+          if (this.textValue !== null) this.setText(this.textValue, this.textOptions, true);
+        }
+        break;
+      }
+      case 'letter-spacing': {
+        const ls = Number(newVal);
+        if (Number.isFinite(ls) && ls >= 0) {
+          this.textOptions = { ...this.textOptions, letterSpacing: ls };
+          if (this.textValue !== null) this.setText(this.textValue, this.textOptions, true);
+        }
+        break;
+      }
     }
   }
 
@@ -248,6 +294,21 @@ export class VoxelArtElement extends HTMLElement {
     const src = this.getAttribute('src');
     if (src) {
       void this.engine.loadImage(src, false);
+    }
+
+    const fontAttr = this.getAttribute('font') as PixelFontId | null;
+    if (fontAttr) this.textOptions.font = fontAttr;
+    const paletteAttr = this.getAttribute('palette') as TextPaletteId | null;
+    if (paletteAttr) this.textOptions.palette = paletteAttr;
+    const psAttr = this.getAttribute('pixel-scale');
+    if (psAttr && Number.isFinite(Number(psAttr))) this.textOptions.pixelScale = Number(psAttr);
+    const lsAttr = this.getAttribute('letter-spacing');
+    if (lsAttr && Number.isFinite(Number(lsAttr))) this.textOptions.letterSpacing = Number(lsAttr);
+
+    const textAttr = this.getAttribute('text');
+    if (textAttr !== null) {
+      this.textValue = textAttr.replace(/\\n/g, '\n');
+      this.setText(this.textValue, this.textOptions, false);
     }
 
     const intervalAttr = this.getAttribute('interval');
@@ -462,6 +523,7 @@ export class VoxelArtElement extends HTMLElement {
     sources: ImageSource[],
     opts: { interval?: number; autoplay?: boolean; startIndex?: number; animateFirst?: boolean } = {},
   ): void {
+    this.textValue = null;
     this.clearKineticClip();
     this.sequenceList = [...sources];
     if (opts.interval !== undefined && Number.isFinite(opts.interval) && opts.interval >= 0.8) {
@@ -544,6 +606,7 @@ export class VoxelArtElement extends HTMLElement {
     clip: KineticClip,
     opts: { trigger?: LottieTriggerMode; speed?: number; autoplay?: boolean } = {},
   ): void {
+    this.textValue = null;
     this.stopCarousel();
     this.kineticActive = true;
     this.kinetic.loadClip(clip, opts);
@@ -582,13 +645,41 @@ export class VoxelArtElement extends HTMLElement {
     }
   }
 
+  // Public Voxel Text API
+  setText(
+    text: string,
+    opts: Partial<TextVoxelOptions> = {},
+    animateMorph = false,
+  ): void {
+    this.stopCarousel();
+    this.clearKineticClip();
+    const cleanText = text.replace(/\\n/g, '\n');
+    this.textValue = cleanText;
+    this.textOptions = { ...this.textOptions, ...opts };
+    this.engine.loadText(cleanText, this.textOptions, animateMorph);
+
+    if (this.textOptions.font === 'silkscreen' && typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (this.textValue === cleanText && this.textOptions.font === 'silkscreen') {
+          this.engine.loadText(cleanText, this.textOptions, false);
+        }
+      });
+    }
+  }
+
+  morphToText(text: string, opts: Partial<TextVoxelOptions> = {}): void {
+    this.setText(text, opts, true);
+  }
+
   // Public JS API
   morphTo(source: ImageSource, durationSec?: number): Promise<void> {
+    this.textValue = null;
     this.clearKineticClip();
     return this.engine.morphTo(source, durationSec);
   }
 
   loadFile(file: File): Promise<void> {
+    this.textValue = null;
     this.clearKineticClip();
     return this.engine.morphTo(file);
   }

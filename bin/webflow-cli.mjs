@@ -5,6 +5,7 @@ import {
   generateLottie,
   getAssetBundle,
   listAssets,
+  renderTextConfig,
 } from '../mcp/tools.mjs';
 
 function parseFlags(args) {
@@ -37,6 +38,7 @@ Commands:
   convert --in <dir> --out <dir> [--preset liquid-silk] [--shape bevel] [--max 384] [--base .]
   lottie --name <name> [--motif trim-ring|orb-orbit|starburst|pulse-heart|wave-ribbon|crescent-moon|eclipse-halo] [--out <file>]
   handover --out <dir> [--pack know-thyself|venus|mars|ui-emblems|runtime-only] [--base .] [--no-runtime]
+  text --text <str> [--font oracle-serif|pixel-grotesk|arcade-bold|silkscreen] [--palette oracle-gold|flowstate|celestial|ember|ivory] [--scale 2] [--spacing 1] [--preset liquid-silk] [--out <file>]
 `);
 }
 
@@ -86,6 +88,19 @@ try {
         pack: flags.pack ?? 'know-thyself',
         baseUrl: flags.base ?? '.',
         includeRuntime: !flags['no-runtime'],
+      });
+      break;
+    case 'text':
+      out = renderTextConfig({
+        text: flags.text ?? positional[0] ?? 'KNOW\\nTHYSELF',
+        font: flags.font ?? 'oracle-serif',
+        palette: flags.palette ?? 'oracle-gold',
+        pixelScale: flags.scale ? Number(flags.scale) : 2,
+        letterSpacing: flags.spacing !== undefined ? Number(flags.spacing) : 1,
+        preset: flags.preset ?? 'liquid-silk',
+        shape: flags.shape ?? 'bevel',
+        depthMode: flags['depth-mode'] ?? 'sculpt',
+        outputPath: flags.out,
       });
       break;
     default:

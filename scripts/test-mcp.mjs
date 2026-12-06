@@ -76,6 +76,7 @@ async function run() {
       'webflow_convert_png_batch',
       'webflow_generate_lottie',
       'webflow_export_handover',
+      'webflow_render_text_config',
     ]);
 
     // 3. Resources list & read
@@ -151,8 +152,27 @@ async function run() {
     assert.ok(fs.existsSync(handoverData.manifestPath));
     assert.ok(fs.existsSync(handoverData.handoverGuidePath));
 
+    // 9. webflow_render_text_config
+    const textOut = path.join(tmpDir, 'voxel-text.json');
+    const textCall = await client.call('tools/call', {
+      name: 'webflow_render_text_config',
+      arguments: {
+        text: 'KNOW\\nTHYSELF',
+        font: 'oracle-serif',
+        palette: 'oracle-gold',
+        pixelScale: 2,
+        outputPath: textOut,
+      },
+    });
+    const textData = JSON.parse(textCall.content[0].text);
+    assert.equal(textData.pixelAligned, true);
+    assert.equal(textData.config.mode, 'voxel-text');
+    assert.equal(textData.config.text.font, 'oracle-serif');
+    assert.ok(textData.htmlSnippet.includes('font="oracle-serif"'));
+    assert.ok(fs.existsSync(textOut));
+
     assert.equal(client.getStderr(), '');
-    console.log('ALL MCP TESTS PASSED (5 tools, 3 resources, CLI handover verified)');
+    console.log('ALL MCP TESTS PASSED (6 tools, 3 resources, CLI handover & text verified)');
   } finally {
     client.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

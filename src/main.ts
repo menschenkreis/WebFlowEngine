@@ -5,10 +5,13 @@ import {
   type KineticClip,
   type LottieTriggerMode,
   parseLottieJson,
+  PIXEL_FONT_LIST,
+  type PixelFontId,
   PRESET_LIST,
   registerVoxelArtElement,
   type DepthMode,
   type FlowPresetId,
+  type TextPaletteId,
   type VoxelArtElement,
   type VoxelShape,
 } from './engine';
@@ -44,9 +47,18 @@ const ctrlCarouselInterval = document.getElementById('ctrl-carousel-interval') a
 const outCarouselInterval = document.getElementById('out-carousel-interval')!;
 const modeTabPng = document.getElementById('mode-tab-png')!;
 const modeTabLottie = document.getElementById('mode-tab-lottie')!;
+const modeTabText = document.getElementById('mode-tab-text')!;
 const pngControlsWrap = document.getElementById('png-controls-wrap')!;
 const lottieControlsWrap = document.getElementById('lottie-controls-wrap')!;
+const textControlsWrap = document.getElementById('text-controls-wrap')!;
 const lottieClipPills = document.getElementById('lottie-clip-pills')!;
+const voxelTextInput = document.getElementById('voxel-text-input') as HTMLTextAreaElement;
+const textFontSelect = document.getElementById('text-font-select') as HTMLSelectElement;
+const textPaletteSelect = document.getElementById('text-palette-select') as HTMLSelectElement;
+const textScaleSelect = document.getElementById('text-scale-select') as HTMLSelectElement;
+const textPhrasePills = document.getElementById('text-phrase-pills')!;
+const showcaseVoxelText = document.getElementById('showcase-voxel-text') as VoxelArtElement | null;
+const typographyCaption = document.getElementById('typography-caption');
 const btnLottiePlay = document.getElementById('btn-lottie-play')!;
 const lottiePlayLabel = document.getElementById('lottie-play-label')!;
 const lottieScrubber = document.getElementById('lottie-scrubber') as HTMLInputElement;
@@ -134,7 +146,7 @@ const prefersReducedMotion =
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-let heroMode: 'png' | 'lottie' = 'png';
+let heroMode: 'png' | 'lottie' | 'text' = 'png';
 let activeArtworkId = artworks[0].id;
 let customUploads: ArtworkAsset[] = [];
 let customClips: KineticClip[] = [];
@@ -183,6 +195,7 @@ function buildSceneJson(): Record<string, unknown> {
   const all = getAllArtworks();
   const clip = getAllClips().find((c) => c.id === activeClipId) ?? builtinClips[0];
   const player = heroVoxel.kineticPlayer;
+  const textOpts = getActiveTextOptions();
 
   const lottiePayload: Record<string, unknown> = {
     activeClipId: clip.id,
@@ -197,10 +210,13 @@ function buildSceneJson(): Record<string, unknown> {
     lottiePayload.lottieJson = clip.rawJson;
   }
 
+  const modeStr =
+    heroMode === 'lottie' ? 'lottie-kinetic' : heroMode === 'text' ? 'voxel-text' : 'png-carousel';
+
   return {
     engine: 'WebFlowEngine',
     version: '1.0.0',
-    mode: heroMode === 'lottie' ? 'lottie-kinetic' : 'png-carousel',
+    mode: modeStr,
     voxel: {
       preset: s.preset,
       shape: s.shape,
@@ -231,6 +247,12 @@ function buildSceneJson(): Record<string, unknown> {
       slides: all.map((a) => ({ id: a.id, label: a.label })),
     },
     lottie: lottiePayload,
+    text: {
+      content: textOpts.text,
+      font: textOpts.font,
+      palette: textOpts.palette,
+      pixelScale: textOpts.pixelScale,
+    },
   };
 }
 
@@ -252,6 +274,7 @@ async function applySceneJsonText(rawText: string): Promise<void> {
   const fluidCfg = (data.fluid as Record<string, unknown> | undefined) ?? {};
   const carouselCfg = (data.carousel as Record<string, unknown> | undefined) ?? {};
   const lottieCfg = (data.lottie as Record<string, unknown> | undefined) ?? {};
+  const textCfg = (data.text as Record<string, unknown> | undefined) ?? {};
 
   if (typeof voxelCfg.preset === 'string' && voxelCfg.preset in PRESET_LIST.reduce((acc, p) => ({ ...acc, [p.id]: true }), {} as Record<string, boolean>)) {
     applyPreset(voxelCfg.preset as FlowPresetId);
@@ -307,6 +330,24 @@ async function applySceneJsonText(rawText: string): Promise<void> {
       else heroVoxel.stopCarousel();
     }
     syncCarouselUI();
+  } else if (data.mode === 'voxel-text') {
+    if (typeof textCfg.content === 'string') {
+      voxelTextInput.value = textCfg.content;
+    }
+    if (typeof textCfg.font === 'string') {
+      textFontSelect.value = textCfg.font;
+    }
+    if (typeof textCfg.palette === 'string') {
+      textPaletteSelect.value = textCfg.palette;
+    }
+    if (typeof textCfg.pixelScale === 'number') {
+      textScaleSelect.value = String(textCfg.pixelScale);
+    }
+    if (heroMode === 'text') {
+      applyHeroText(true);
+    } else {
+      setHeroMode('text');
+    }
   }
 
   syncStudioFromEngine();
@@ -374,17 +415,90 @@ function selectLottieClip(id: string): void {
   syncLottieUI();
 }
 
-function setHeroMode(mode: 'png' | 'lottie'): void {
+interface TextPhrasePreset {
+  id: string;
+  label: string;
+  text: string;
+  font: PixelFontId;
+  palette: TextPaletteId;
+}
+
+const TEXT_PHRASES: TextPhrasePreset[] = [
+  { id: 'know-thyself', label: 'Know Thyself', text: 'KNOW\nTHYSELF', font: 'oracle-serif', palette: 'oracle-gold' },
+  { id: 'the-witch', label: 'The Witch', text: 'THE\nWITCH', font: 'oracle-serif', palette: 'celestial' },
+  { id: 'flowstate', label: 'Flowstate', text: 'FLOW\nSTATE', font: 'arcade-bold', palette: 'flowstate' },
+  { id: 'trippy', label: 'Trippy.ch', text: 'TRIPPY\n.CH', font: 'pixel-grotesk', palette: 'ember' },
+  { id: 'webflow', label: 'WebFlow', text: 'WEBFLOW\n2.5D', font: 'silkscreen', palette: 'ivory' },
+];
+
+function getActiveTextOptions(): {
+  text: string;
+  font: PixelFontId;
+  palette: TextPaletteId;
+  pixelScale: number;
+} {
+  const raw = voxelTextInput.value.trim() || 'KNOW\nTHYSELF';
+  return {
+    text: raw,
+    font: textFontSelect.value as PixelFontId,
+    palette: textPaletteSelect.value as TextPaletteId,
+    pixelScale: Number(textScaleSelect.value) || 2,
+  };
+}
+
+function applyHeroText(animateMorph = true): void {
+  const opts = getActiveTextOptions();
+  heroVoxel.setText(
+    opts.text,
+    {
+      font: opts.font,
+      palette: opts.palette,
+      pixelScale: opts.pixelScale,
+    },
+    animateMorph,
+  );
+  renderTextPhrasePills();
+}
+
+function renderTextPhrasePills(): void {
+  textPhrasePills.innerHTML = '';
+  const currentNorm = voxelTextInput.value.trim().toUpperCase();
+  for (const p of TEXT_PHRASES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `morph-pill${currentNorm === p.text.toUpperCase() ? ' is-active' : ''}`;
+    btn.textContent = p.label;
+    btn.addEventListener('click', () => {
+      voxelTextInput.value = p.text;
+      textFontSelect.value = p.font;
+      textPaletteSelect.value = p.palette;
+      if (heroMode !== 'text') {
+        setHeroMode('text');
+      } else {
+        applyHeroText(true);
+      }
+    });
+    textPhrasePills.appendChild(btn);
+  }
+}
+
+function setHeroMode(mode: 'png' | 'lottie' | 'text'): void {
   if (heroMode === mode) return;
   heroMode = mode;
   const isPng = mode === 'png';
+  const isLottie = mode === 'lottie';
+  const isText = mode === 'text';
+
   modeTabPng.classList.toggle('is-active', isPng);
   modeTabPng.setAttribute('aria-selected', String(isPng));
-  modeTabLottie.classList.toggle('is-active', !isPng);
-  modeTabLottie.setAttribute('aria-selected', String(!isPng));
+  modeTabLottie.classList.toggle('is-active', isLottie);
+  modeTabLottie.setAttribute('aria-selected', String(isLottie));
+  modeTabText.classList.toggle('is-active', isText);
+  modeTabText.setAttribute('aria-selected', String(isText));
 
   pngControlsWrap.hidden = !isPng;
-  lottieControlsWrap.hidden = isPng;
+  lottieControlsWrap.hidden = !isLottie;
+  textControlsWrap.hidden = !isText;
 
   if (isPng) {
     const all = getAllArtworks();
@@ -399,8 +513,13 @@ function setHeroMode(mode: 'png' | 'lottie'): void {
       },
     );
     syncCarouselUI();
-  } else {
+  } else if (isLottie) {
     selectLottieClip(activeClipId);
+  } else {
+    heroVoxel.stopCarousel();
+    heroVoxel.pauseKinetic();
+    carouselProgressFill.style.width = '0%';
+    applyHeroText(true);
   }
 }
 
@@ -461,6 +580,11 @@ function renderPresetPills(activePreset: FlowPresetId): void {
 }
 
 function selectArtwork(id: string): void {
+  if (heroMode !== 'png') {
+    activeArtworkId = id;
+    setHeroMode('png');
+    return;
+  }
   const all = getAllArtworks();
   const idx = all.findIndex((a) => a.id === id);
   if (idx === -1) return;
@@ -738,6 +862,35 @@ function setupShowcase(): void {
       v?.triggerBloom(0.5, 0.5);
     });
   });
+
+  if (showcaseVoxelText) {
+    const showcasePhrases: Array<{
+      text: string;
+      font: PixelFontId;
+      palette: TextPaletteId;
+      pixelScale: number;
+    }> = [
+      { text: 'KNOW\nTHYSELF', font: 'oracle-serif', palette: 'oracle-gold', pixelScale: 2 },
+      { text: 'THE\nORACLE', font: 'oracle-serif', palette: 'celestial', pixelScale: 2 },
+      { text: 'TRIPPY\n.CH', font: 'pixel-grotesk', palette: 'ember', pixelScale: 2 },
+      { text: 'FLOW\nSTATE', font: 'arcade-bold', palette: 'flowstate', pixelScale: 2 },
+    ];
+    let showcasePhraseIdx = 0;
+    document.getElementById('voxel-text-showcase')?.addEventListener('click', () => {
+      showcasePhraseIdx = (showcasePhraseIdx + 1) % showcasePhrases.length;
+      const next = showcasePhrases[showcasePhraseIdx];
+      showcaseVoxelText.morphToText(next.text, {
+        font: next.font,
+        palette: next.palette,
+        pixelScale: next.pixelScale,
+      });
+      showcaseVoxelText.triggerBloom(0.5, 0.5);
+      if (typographyCaption) {
+        const meta = PIXEL_FONT_LIST.find((f) => f.id === next.font);
+        typographyCaption.textContent = `${meta?.label ?? next.font} · ${meta?.cellSpec ?? 'Pixel grid'} · Click to morph`;
+      }
+    });
+  }
 }
 
 function setupControls(): void {
@@ -782,9 +935,29 @@ function setupControls(): void {
     hiddenFileInput.value = '';
   });
 
-  // Mode switcher & Lottie timeline controls
+  // Mode switcher & Lottie timeline & Voxel Text controls
   modeTabPng.addEventListener('click', () => setHeroMode('png'));
   modeTabLottie.addEventListener('click', () => setHeroMode('lottie'));
+  modeTabText.addEventListener('click', () => setHeroMode('text'));
+
+  let textDebounceTimer = 0;
+  voxelTextInput.addEventListener('input', () => {
+    clearTimeout(textDebounceTimer);
+    textDebounceTimer = window.setTimeout(() => {
+      if (heroMode === 'text') {
+        applyHeroText(true);
+      }
+    }, 260);
+  });
+
+  const onTextSelectChange = (): void => {
+    if (heroMode === 'text') {
+      applyHeroText(true);
+    }
+  };
+  textFontSelect.addEventListener('change', onTextSelectChange);
+  textPaletteSelect.addEventListener('change', onTextSelectChange);
+  textScaleSelect.addEventListener('change', onTextSelectChange);
 
   btnLottiePlay.addEventListener('click', () => {
     if (heroVoxel.kineticPlayer.isPlaying) {
@@ -927,10 +1100,15 @@ function setupControls(): void {
 
   document.getElementById('btn-copy-snippet')!.addEventListener('click', async () => {
     const s = heroVoxel.engine.settings;
-    const seqPart = heroVoxel.carouselRunning
-      ? `sequence="frame-1.png,frame-2.png,frame-3.png" autoplay interval="${carouselIntervalSec}"`
-      : `src="your-art.png"`;
-    const snippet = `<voxel-art ${seqPart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
+    const textOpts = getActiveTextOptions();
+    const escapedText = textOpts.text.replace(/\n/g, '\\n').replace(/"/g, '&quot;');
+    const sourcePart =
+      heroMode === 'text'
+        ? `text="${escapedText}" font="${textOpts.font}" palette="${textOpts.palette}" pixel-scale="${textOpts.pixelScale}"`
+        : heroVoxel.carouselRunning
+          ? `sequence="frame-1.png,frame-2.png,frame-3.png" autoplay interval="${carouselIntervalSec}"`
+          : `src="your-art.png"`;
+    const snippet = `<voxel-art ${sourcePart} preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"${heroMode !== 'text' && s.autoKeyBackdrop ? ' auto-key' : ''}></voxel-art>`;
     const ok = await copyTextToClipboard(snippet);
     showToast(ok ? 'Copied <voxel-art> HTML snippet' : snippet);
   });
@@ -991,6 +1169,11 @@ function setupControls(): void {
 
   document.getElementById('btn-json-modal-handover')!.addEventListener('click', async () => {
     const s = heroVoxel.engine.settings;
+    const textOpts = getActiveTextOptions();
+    const embedTag =
+      heroMode === 'text'
+        ? `<voxel-art text="${textOpts.text.replace(/\n/g, '\\n').replace(/"/g, '&quot;')}" font="${textOpts.font}" palette="${textOpts.palette}" pixel-scale="${textOpts.pixelScale}" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`
+        : `<voxel-art src="./cards/venus/witch.png" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`;
     const handover = [
       '# WebFlowEngine Asset Handover',
       '',
@@ -998,7 +1181,7 @@ function setupControls(): void {
       '2. Load `<script type="module" src="./webflow-engine.js"></script>` (auto-registers `<voxel-art>`).',
       '3. Embed the element:',
       '```html',
-      `<voxel-art src="./cards/venus/witch.png" preset="${s.preset}" shape="${s.shape}" depth-mode="${s.depthMode}" resolution="${s.resolution}"></voxel-art>`,
+      embedTag,
       '```',
       '',
       '## Scene / Animation JSON',
@@ -1015,7 +1198,8 @@ function setupControls(): void {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `webflow-${heroMode === 'lottie' ? activeClipId : activeArtworkId}.json`;
+    const slug = heroMode === 'lottie' ? activeClipId : heroMode === 'text' ? 'voxel-text' : activeArtworkId;
+    a.download = `webflow-${slug}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Downloaded .json');
@@ -1449,6 +1633,7 @@ window.setInterval(() => {
 
 renderArtworkPills();
 renderLottieClipPills();
+renderTextPhrasePills();
 renderPresetPills(heroVoxel.engine.settings.preset);
 btnCalm.classList.toggle('is-active', heroVoxel.engine.settings.preset === 'calm');
 syncStudioFromEngine();
