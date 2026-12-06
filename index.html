@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebFlowEngine — Liquid 2.5D PNG-to-Voxel &amp; Lottie UI Engine</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <!-- Minimal trippy.ch-inspired Top Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand-pill" aria-label="WebFlowEngine home">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>WebFlowEngine</span>
+          <span class="brand-sep">·</span>
+          <span class="brand-sub">2.5D</span>
+        </a>
+
+        <div class="topbar-actions">
+          <button type="button" id="btn-pause" class="pill-btn" title="Pause or resume motion">
+            <span class="btn-icon" aria-hidden="true">❚❚</span>
+            <span id="pause-label">Pause</span>
+          </button>
+
+          <button type="button" id="btn-calm" class="pill-btn" title="Toggle meditative calm motion">
+            <span class="btn-icon" aria-hidden="true">☀</span>
+            <span>Calm mode</span>
+          </button>
+
+          <button type="button" id="btn-upload-top" class="pill-btn">
+            <span class="btn-icon" aria-hidden="true">↑</span>
+            <span>Upload PNG</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-copy-json-top"
+            class="pill-btn"
+            title="Copy current WebFlowEngine scene &amp; animation JSON"
+          >
+            <span class="btn-icon" aria-hidden="true">{ }</span>
+            <span>Copy JSON</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-studio-toggle"
+            class="pill-btn pill-btn-accent"
+            aria-expanded="false"
+            aria-controls="studio-drawer"
+          >
+            <span class="btn-icon" aria-hidden="true">⚙</span>
+            <span>Studio</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero Interactive Stage -->
+      <section class="hero-section">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">PNG → 2.5D Sculpted Fluid Voxels</p>
+            <h1 class="hero-title">
+              Liquid<br />
+              <em>Voxel UI</em>
+            </h1>
+            <p class="hero-subtitle">
+              Transform flat PNG illustrations and icons into living, light-catching 2.5D voxel
+              reliefs that stir, vortex, and morph like silk across a shared WebGL2 stage.
+            </p>
+
+            <div class="hero-ctas">
+              <button type="button" id="btn-drop-cta" class="cta-primary">
+                <span>Drop PNG or Lottie JSON</span>
+                <span aria-hidden="true">✦</span>
+              </button>
+              <a href="#ui-showcase" class="cta-link">Explore UI elements</a>
+            </div>
+
+            <p class="hero-hint">
+              stir to ripple · hold to vortex · click to bloom · drop PNGs or Lottie .json
+            </p>
+          </div>
+
+          <div class="hero-stage-wrap">
+            <!-- Hero Mode Switcher -->
+            <div class="mode-switch" role="tablist" aria-label="Animation mode">
+              <button
+                type="button"
+                id="mode-tab-png"
+                class="mode-tab is-active"
+                role="tab"
+                aria-selected="true"
+              >
+                PNG Morph Carousel
+              </button>
+              <button
+                type="button"
+                id="mode-tab-lottie"
+                class="mode-tab"
+                role="tab"
+                aria-selected="false"
+              >
+                Lottie Kinetic
+              </button>
+            </div>
+
+            <div id="hero-dropzone" class="hero-stage" role="region" aria-label="Interactive voxel stage">
+              <voxel-art
+                id="hero-voxel"
+                class="hero-voxel-el"
+                preset="liquid-silk"
+                shape="bevel"
+                depth-mode="sculpt"
+                resolution="84"
+                touch-mode="capture"
+              ></voxel-art>
+
+              <div class="drop-overlay" aria-hidden="true">
+                <div class="drop-overlay-card">
+                  <span>Release PNGs or Lottie .json to sculpt &amp; animate</span>
+                </div>
+              </div>
+
+              <div class="stage-meta">
+                <span id="voxel-stats">Sculpting voxels…</span>
+              </div>
+
+              <div class="carousel-progress-track" aria-hidden="true">
+                <div id="carousel-progress-fill" class="carousel-progress-fill"></div>
+              </div>
+            </div>
+
+            <!-- PNG Carousel Transport & Pills -->
+            <div id="png-controls-wrap" class="mode-controls-wrap">
+              <div class="carousel-transport" role="group" aria-label="Morph carousel controls">
+                <button
+                  type="button"
+                  id="btn-carousel-prev"
+                  class="transport-btn transport-step"
+                  aria-label="Previous artwork"
+                  title="Previous artwork (←)"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  id="btn-carousel-toggle"
+                  class="transport-btn transport-toggle"
+                  title="Start or pause auto-morph carousel"
+                >
+                  <span class="transport-icon" aria-hidden="true">❚❚</span>
+                  <span id="carousel-toggle-label">Pause auto-morph</span>
+                </button>
+                <span id="carousel-counter" class="carousel-counter" aria-live="polite">1 / 5</span>
+                <button
+                  type="button"
+                  id="btn-carousel-next"
+                  class="transport-btn transport-step"
+                  aria-label="Next artwork"
+                  title="Next artwork (→)"
+                >
+                  ›
+                </button>
+              </div>
+
+              <!-- Artwork Morph Selector Pills -->
+              <div class="morph-bar" id="artwork-pills" role="group" aria-label="Artwork morph targets"></div>
+            </div>
+
+            <!-- Lottie Kinetic Timeline & Clip Pills -->
+            <div id="lottie-controls-wrap" class="mode-controls-wrap" hidden>
+              <div class="lottie-timeline" role="group" aria-label="Lottie timeline controls">
+                <button
+                  type="button"
+                  id="btn-lottie-play"
+                  class="transport-btn transport-toggle is-running"
+                  title="Play or pause kinetic clip"
+                >
+                  <span class="transport-icon" aria-hidden="true">❚❚</span>
+                  <span id="lottie-play-label">Pause</span>
+                </button>
+                <input
+                  type="range"
+                  id="lottie-scrubber"
+                  class="lottie-scrubber"
+                  min="0"
+                  max="1"
+                  step="0.005"
+                  value="0"
+                  aria-label="Scrub Lottie animation progress"
+                />
+                <output id="lottie-pct" class="carousel-counter">0%</output>
+                <select id="lottie-trigger" class="mini-select" aria-label="Trigger mode">
+                  <option value="loop" selected>Loop</option>
+                  <option value="ping-pong">Ping-Pong</option>
+                  <option value="hover">Hover</option>
+                  <option value="click">Click</option>
+                </select>
+                <select id="lottie-speed" class="mini-select" aria-label="Playback speed">
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                </select>
+              </div>
+
+              <div class="morph-bar" id="lottie-clip-pills" role="group" aria-label="Lottie kinetic clips"></div>
+            </div>
+
+            <!-- Flowstate-style Floating Motion Preset Pill Bar -->
+            <div class="preset-dock" id="preset-pills" role="group" aria-label="Fluid motion presets"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Voxel Studio Drawer -->
+      <aside
+        id="studio-drawer"
+        class="studio-drawer"
+        aria-label="Voxel Studio controls"
+        hidden
+      >
+        <div class="studio-header">
+          <div>
+            <h2 class="studio-title">Voxel <em>Studio</em></h2>
+            <p class="studio-subtitle">Tune sculpting depth, fluid curl, and morph cadence</p>
+          </div>
+          <button type="button" id="btn-studio-close" class="icon-close" aria-label="Close Studio">
+            ✕
+          </button>
+        </div>
+
+        <div class="studio-body">
+          <!-- PNG Source & Backdrop Cutout -->
+          <section class="studio-group">
+            <h3 class="group-label">PNG Input</h3>
+            <div class="studio-row-actions">
+              <button type="button" id="btn-studio-upload" class="studio-btn studio-btn-primary">
+                Choose PNG / Image
+              </button>
+              <button type="button" id="btn-download-sample" class="studio-btn">
+                Download Sample PNG
+              </button>
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" id="ctrl-auto-key" />
+              <span>Auto-cutout solid backdrop</span>
+            </label>
+          </section>
+
+          <!-- Voxel Sculpting -->
+          <section class="studio-group">
+            <h3 class="group-label">Sculpt &amp; Geometry</h3>
+
+            <div class="chip-grid" id="shape-chips" role="group" aria-label="Voxel shape">
+              <button type="button" class="chip-btn is-active" data-shape="bevel">Bevel</button>
+              <button type="button" class="chip-btn" data-shape="pill">Pill</button>
+              <button type="button" class="chip-btn" data-shape="tile">Tile</button>
+              <button type="button" class="chip-btn" data-shape="cube">Cube</button>
+            </div>
+
+            <label class="select-row">
+              <span>Depth Map</span>
+              <select id="ctrl-depth-mode">
+                <option value="sculpt" selected>Sculpt (SDF + Luminance)</option>
+                <option value="luminance">Luminance Relief</option>
+                <option value="chroma">Chroma &amp; Saturation</option>
+                <option value="layered">Woodcut Strata</option>
+                <option value="flat-bevel">Flat Bevel Tablet</option>
+              </select>
+            </label>
+
+            <label class="slider-row">
+              <span>Resolution <output id="out-res">84</output></span>
+              <input type="range" id="ctrl-res" min="32" max="128" step="4" value="84" />
+            </label>
+
+            <label class="slider-row">
+              <span>2.5D Depth <output id="out-depth">1.00</output></span>
+              <input type="range" id="ctrl-depth" min="0.2" max="2.4" step="0.05" value="1.0" />
+            </label>
+
+            <label class="slider-row">
+              <span>Voxel Gap <output id="out-gap">0.11</output></span>
+              <input type="range" id="ctrl-gap" min="0.0" max="0.34" step="0.01" value="0.11" />
+            </label>
+
+            <label class="slider-row">
+              <span>Specular Sheen <output id="out-spec">0.72</output></span>
+              <input type="range" id="ctrl-spec" min="0.0" max="1.4" step="0.02" value="0.72" />
+            </label>
+
+            <label class="slider-row">
+              <span>2.5D Tilt <output id="out-tilt">0.65</output></span>
+              <input type="range" id="ctrl-tilt" min="0.0" max="1.2" step="0.05" value="0.65" />
+            </label>
+          </section>
+
+          <!-- Fluid & Morph Dynamics -->
+          <section class="studio-group">
+            <h3 class="group-label">Fluid &amp; Morph</h3>
+
+            <label class="slider-row">
+              <span>Flow Speed <output id="out-speed">0.78</output></span>
+              <input type="range" id="ctrl-speed" min="0.0" max="1.6" step="0.02" value="0.78" />
+            </label>
+
+            <label class="slider-row">
+              <span>Fluid Swirl <output id="out-swirl">0.48</output></span>
+              <input type="range" id="ctrl-swirl" min="0.0" max="1.3" step="0.02" value="0.48" />
+            </label>
+
+            <label class="slider-row">
+              <span>Linger / Trail <output id="out-linger">0.78</output></span>
+              <input type="range" id="ctrl-linger" min="0.2" max="0.98" step="0.02" value="0.78" />
+            </label>
+
+            <label class="slider-row">
+              <span>Stardust Motes <output id="out-dust">0.35</output></span>
+              <input type="range" id="ctrl-dust" min="0.0" max="1.0" step="0.05" value="0.35" />
+            </label>
+
+            <label class="slider-row">
+              <span>Morph Duration <output id="out-morph">1.45s</output></span>
+              <input type="range" id="ctrl-morph" min="0.4" max="3.0" step="0.05" value="1.45" />
+            </label>
+
+            <label class="toggle-row">
+              <input type="checkbox" id="ctrl-carousel-auto" checked />
+              <span>Auto-morph carousel</span>
+            </label>
+
+            <label class="slider-row">
+              <span>Slide Hold <output id="out-carousel-interval">4.0s</output></span>
+              <input
+                type="range"
+                id="ctrl-carousel-interval"
+                min="1.5"
+                max="10.0"
+                step="0.5"
+                value="4.0"
+              />
+            </label>
+
+            <label class="slider-row">
+              <span>Motion Wake <output id="out-wake">0.75</output></span>
+              <input type="range" id="ctrl-wake" min="0.0" max="1.5" step="0.05" value="0.75" />
+            </label>
+          </section>
+
+          <!-- Quick Actions -->
+          <section class="studio-group">
+            <h3 class="group-label">Actions &amp; Export</h3>
+            <div class="studio-row-actions">
+              <button type="button" id="btn-bloom" class="studio-btn">Bloom Wave</button>
+              <button type="button" id="btn-morph-next" class="studio-btn">Morph Next</button>
+              <button type="button" id="btn-snapshot" class="studio-btn">Save Snapshot</button>
+              <button type="button" id="btn-copy-snippet" class="studio-btn">
+                Copy &lt;voxel-art&gt; Snippet
+              </button>
+              <button type="button" id="btn-copy-json-studio" class="studio-btn studio-btn-primary">
+                { } Copy JSON
+              </button>
+              <button type="button" id="btn-view-json" class="studio-btn">
+                View / Edit JSON
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Live UI Elements Showcase -->
+      <section id="ui-showcase" class="showcase-section">
+        <div class="section-head">
+          <p class="eyebrow">One Shared WebGL2 Stage · Drop-in &lt;voxel-art&gt; Elements</p>
+          <h2 class="section-title">Website UI, <em>sculpted in motion</em></h2>
+          <p class="section-desc">
+            Every card emblem, tarot frame, and micro-icon below runs inside a single shared WebGL2
+            context—so your interface gains tactile 2.5D depth without turning into a heavy 3D game.
+          </p>
+        </div>
+
+        <!-- 1. Interactive Deck Cards (Venus / Mars / Both) -->
+        <div class="showcase-block">
+          <h3 class="block-title">Interactive Deck Cards</h3>
+          <div class="deck-grid">
+            <button type="button" class="deck-card" data-bloom-child>
+              <div class="deck-emblem">
+                <voxel-art
+                  id="deck-venus"
+                  resolution="44"
+                  preset="liquid-silk"
+                  shape="pill"
+                  stardust="0.2"
+                ></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Venus</span>
+                <span class="deck-meta">16 feminine archetypes</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">→</span>
+            </button>
+
+            <button type="button" class="deck-card" data-bloom-child>
+              <div class="deck-emblem">
+                <voxel-art
+                  id="deck-mars"
+                  resolution="44"
+                  preset="flowstate"
+                  shape="bevel"
+                  stardust="0.25"
+                ></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Mars</span>
+                <span class="deck-meta">12 masculine archetypes</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">→</span>
+            </button>
+
+            <button type="button" class="deck-card" data-bloom-child>
+              <div class="deck-emblem">
+                <voxel-art
+                  id="deck-both"
+                  resolution="44"
+                  preset="vortex"
+                  shape="tile"
+                  stardust="0.2"
+                ></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Both decks</span>
+                <span class="deck-meta">28 living archetypes</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 1.5 Lottie-Inspired Kinetic Micro-Interactions -->
+        <div class="showcase-block">
+          <h3 class="block-title">
+            Lottie-Inspired Kinetic Micro-Interactions
+            <span class="block-hint">(cubic-bezier keyframes + trim paths driving live 2.5D fluid wakes)</span>
+          </h3>
+          <div class="deck-grid">
+            <div class="deck-card kinetic-card" id="kinetic-hover-card" tabindex="0">
+              <div class="deck-emblem">
+                <voxel-art id="kinetic-hover-voxel" resolution="44" preset="flowstate" shape="bevel" stardust="0.2"></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Hover to Flutter</span>
+                <span class="deck-meta">Eclipse Moth · Trigger: hover</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">✦</span>
+            </div>
+
+            <button type="button" class="deck-card kinetic-card" id="kinetic-click-card">
+              <div class="deck-emblem">
+                <voxel-art id="kinetic-click-voxel" resolution="44" preset="liquid-silk" shape="pill" stardust="0.2"></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Click to Blink</span>
+                <span class="deck-meta">Oracle Eye · Trigger: click</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">◉</span>
+            </button>
+
+            <div class="deck-card kinetic-card" id="kinetic-loop-card" tabindex="0">
+              <div class="deck-emblem">
+                <voxel-art id="kinetic-loop-voxel" resolution="44" preset="vortex" shape="tile" stardust="0.25"></voxel-art>
+              </div>
+              <div class="deck-copy">
+                <span class="deck-name">Trim-Path Orbit</span>
+                <span class="deck-meta">Astrolabe · Trigger: loop</span>
+              </div>
+              <span class="deck-arrow" aria-hidden="true">◌</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Framed Archetype Card Gallery -->
+        <div class="showcase-block">
+          <h3 class="block-title">Framed Oracle Cards <span class="block-hint">(click any card to morph the hero)</span></h3>
+          <div class="oracle-grid" id="oracle-gallery"></div>
+        </div>
+
+        <!-- 3. Micro-UI Option Rows & Embed Snippet -->
+        <div class="showcase-split">
+          <div class="showcase-block">
+            <h3 class="block-title">Micro-UI Quiz Option Pills</h3>
+            <div class="quiz-list" id="quiz-list">
+              <button type="button" class="quiz-pill is-selected">
+                <span class="quiz-icon">
+                  <voxel-art id="micro-crown" resolution="34" preset="relief" shape="bevel" stardust="0"></voxel-art>
+                </span>
+                <span class="quiz-text">
+                  <strong>Runs the day like a small empire.</strong>
+                  <small>Gilded crown · Relief preset</small>
+                </span>
+                <span class="quiz-check" aria-hidden="true">✓</span>
+              </button>
+
+              <button type="button" class="quiz-pill">
+                <span class="quiz-icon">
+                  <voxel-art id="micro-incense" resolution="34" preset="flowstate" shape="pill" stardust="0"></voxel-art>
+                </span>
+                <span class="quiz-text">
+                  <strong>Lights incense and says ‘trust me’.</strong>
+                  <small>Smoke curl · Flowstate preset</small>
+                </span>
+                <span class="quiz-check" aria-hidden="true">✓</span>
+              </button>
+
+              <button type="button" class="quiz-pill">
+                <span class="quiz-icon">
+                  <voxel-art id="micro-venus" resolution="34" preset="liquid-silk" shape="tile" stardust="0"></voxel-art>
+                </span>
+                <span class="quiz-text">
+                  <strong>Makes cosmic plans before breakfast.</strong>
+                  <small>Orchid orbit · Liquid Silk preset</small>
+                </span>
+                <span class="quiz-check" aria-hidden="true">✓</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="showcase-block">
+            <h3 class="block-title">Drop-in Web Component API</h3>
+            <div class="code-card">
+              <pre><code>&lt;voxel-art
+  sequence="oracle-eye.png, the-witch.png, the-poet.png"
+  autoplay
+  interval="4"
+  preset="liquid-silk"
+  depth-mode="sculpt"
+  shape="bevel"
+&gt;&lt;/voxel-art&gt;</code></pre>
+              <p class="code-note">
+                Zero external runtime dependencies. Drop in any PNG with alpha (or enable
+                <code>auto-key</code>), call <code>el.morphTo('next.png')</code> to flow cleanly
+                between states, and let <code>SharedVoxelStage</code> render all elements through
+                one WebGL2 context.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <input
+      type="file"
+      id="hidden-file-input"
+      accept="image/png,image/webp,image/jpeg,image/svg+xml,.json,application/json"
+      multiple
+      hidden
+    />
+    <dialog id="json-dialog" class="json-dialog" aria-labelledby="json-dialog-title">
+      <div class="json-dialog-header">
+        <div>
+          <h2 id="json-dialog-title" class="studio-title">Scene &amp; Animation <em>JSON</em></h2>
+          <p class="studio-subtitle">Copy, download, or paste JSON to restore any WebFlowEngine state</p>
+        </div>
+        <button type="button" id="btn-json-close" class="icon-close" aria-label="Close JSON dialog">
+          ✕
+        </button>
+      </div>
+      <textarea id="json-preview" class="json-preview" spellcheck="false" aria-label="Scene JSON payload"></textarea>
+      <div class="json-dialog-actions">
+        <button type="button" id="btn-json-modal-copy" class="studio-btn studio-btn-primary">
+          Copy JSON
+        </button>
+        <button type="button" id="btn-json-modal-download" class="studio-btn">
+          Download .json
+        </button>
+        <button type="button" id="btn-json-modal-apply" class="studio-btn">
+          Apply JSON
+        </button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

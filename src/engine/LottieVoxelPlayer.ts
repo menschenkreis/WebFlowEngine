@@ -1,0 +1,581 @@
+import type { LottieTriggerMode } from './types';
+import type { VoxelEngine } from './VoxelEngine';
+
+export interface KineticClip {
+  id: string;
+  label: string;
+  subtitle: string;
+  duration: number;
+  fps?: number;
+  rawJson?: unknown;
+  render: (ctx: CanvasRenderingContext2D, size: number, progress: number, timeSec: number) => void;
+}
+
+export interface KeyframeNode<T extends number | number[]> {
+  t: number;
+  s: T;
+  e?: T;
+  o?: { x: number | number[]; y: number | number[] };
+  i?: { x: number | number[]; y: number | number[] };
+  h?: number;
+}
+
+/**
+ * Solve cubic-bezier easing curve matching Lottie's `o` / `i` handle format.
+ */
+export function cubicBezierEase(x1: number, y1: number, x2: number, y2: number, x: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  if (x1 === y1 && x2 === y2) return x;
+
+  const sampleX = (t: number): number => {
+    const u = 1 - t;
+    return 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t;
+  };
+  const sampleDX = (t: number): number => {
+    const u = 1 - t;
+    return 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2);
+  };
+  const sampleY = (t: number): number => {
+    const u = 1 - t;
+    return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t;
+  };
+
+  let t = x;
+  for (let k = 0; k < 6; k++) {
+    const err = sampleX(t) - x;
+    if (Math.abs(err) < 1e-4) return sampleY(t);
+    const d = sampleDX(t);
+    if (Math.abs(d) < 1e-5) break;
+    t -= err / d;
+  }
+
+  // Bisection fallback
+  let lo = 0;
+  let hi = 1;
+  t = x;
+  for (let k = 0; k < 12; k++) {
+    const cur = sampleX(t);
+    if (Math.abs(cur - x) < 1e-4) break;
+    if (cur < x) lo = t;
+    else hi = t;
+    t = 0.5 * (lo + hi);
+  }
+  return sampleY(t);
+}
+
+function firstNum(v: number | number[] | undefined, fallback: number): number {
+  if (v === undefined) return fallback;
+  return Array.isArray(v) ? (v[0] ?? fallback) : v;
+}
+
+export function evalKeyframeTrack<T extends number | number[]>(
+  keyframes: KeyframeNode<T>[],
+  frame: number,
+): T {
+  if (keyframes.length === 0) return 0 as T;
+  if (frame <= keyframes[0].t || keyframes.length === 1) return keyframes[0].s;
+
+  const last = keyframes[keyframes.length - 1];
+  if (frame >= last.t) {
+    return (last.e ?? last.s) as T;
+  }
+
+  for (let idx = 0; idx < keyframes.length - 1; idx++) {
+    const kf = keyframes[idx];
+    const next = keyframes[idx + 1];
+    if (frame >= kf.t && frame <= next.t) {
+      if (kf.h === 1) return kf.s;
+      const span = Math.max(1e-5, next.t - kf.t);
+      const rawT = (frame - kf.t) / span;
+      const ox = firstNum(kf.o?.x, 0.33);
+      const oy = firstNum(kf.o?.y, 0.0);
+      const ix = firstNum(kf.i?.x, 0.67);
+      const iy = firstNum(kf.i?.y, 1.0);
+      const eased = cubicBezierEase(ox, oy, ix, iy, rawT);
+
+      const startVal = kf.s;
+      const endVal = kf.e ?? next.s;
+
+      if (typeof startVal === 'number' && typeof endVal === 'number') {
+        return (startVal + (endVal - startVal) * eased) as T;
+      }
+      if (Array.isArray(startVal) && Array.isArray(endVal)) {
+        const out = startVal.map((sv, j) => sv + ((endVal[j] ?? sv) - sv) * eased);
+        return out as T;
+      }
+      return kf.s;
+    }
+  }
+  return last.s;
+}
+
+// ---------- Standard Bodymovin / Lottie .json Subset Parser ----------
+
+interface LottieProp {
+  a?: number;
+  k: unknown;
+}
+
+function evalLottieProp(prop: LottieProp | undefined, frame: number, fallback: number[]): number[] {
+  if (!prop) return fallback;
+  if (prop.a === 1 && Array.isArray(prop.k)) {
+    const nodes = prop.k as KeyframeNode<number[]>[];
+    const res = evalKeyframeTrack(nodes, frame);
+    return Array.isArray(res) ? res : [Number(res)];
+  }
+  if (typeof prop.k === 'number') return [prop.k];
+  if (Array.isArray(prop.k)) {
+    if (prop.k.length > 0 && typeof prop.k[0] === 'object' && prop.k[0] !== null) {
+      const nodes = prop.k as KeyframeNode<number[]>[];
+      const res = evalKeyframeTrack(nodes, frame);
+      return Array.isArray(res) ? res : [Number(res)];
+    }
+    return prop.k.map(Number);
+  }
+  return fallback;
+}
+
+interface LottieBezierData {
+  v: [number, number][];
+  i: [number, number][];
+  o: [number, number][];
+  c?: boolean;
+}
+
+function evalLottiePath(prop: LottieProp | undefined, frame: number): LottieBezierData | null {
+  if (!prop || !prop.k) return null;
+  if (Array.isArray(prop.k) && prop.k.length > 0) {
+    const kfs = prop.k as Array<{ t: number; s?: LottieBezierData[] | LottieBezierData }>;
+    let chosen = kfs[0];
+    for (const kf of kfs) {
+      if (frame >= kf.t) chosen = kf;
+    }
+    const val = Array.isArray(chosen.s) ? chosen.s[0] : chosen.s;
+    return val ?? null;
+  }
+  return prop.k as LottieBezierData;
+}
+
+function colorFromLottie(cProp: LottieProp | undefined, frame: number): string {
+  const c = evalLottieProp(cProp, frame, [0.96, 0.91, 0.86, 1]);
+  const r = Math.round(Math.max(0, Math.min(1, c[0] ?? 1)) * 255);
+  const g = Math.round(Math.max(0, Math.min(1, c[1] ?? 1)) * 255);
+  const b = Math.round(Math.max(0, Math.min(1, c[2] ?? 1)) * 255);
+  const a = c.length > 3 ? Math.max(0, Math.min(1, c[3])) : 1;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function applyLottieTransform(ctx: CanvasRenderingContext2D, ks: Record<string, LottieProp> | undefined, frame: number): number {
+  if (!ks) return 1;
+  const p = evalLottieProp(ks.p, frame, [0, 0]);
+  const a = evalLottieProp(ks.a, frame, [0, 0]);
+  const s = evalLottieProp(ks.s, frame, [100, 100]);
+  const r = evalLottieProp(ks.r, frame, [0])[0] ?? 0;
+  const o = evalLottieProp(ks.o, frame, [100])[0] ?? 100;
+
+  ctx.translate(p[0] ?? 0, p[1] ?? 0);
+  if (r !== 0) ctx.rotate((r * Math.PI) / 180);
+  ctx.scale((s[0] ?? 100) / 100, (s[1] ?? 100) / 100);
+  ctx.translate(-(a[0] ?? 0), -(a[1] ?? 0));
+  return Math.max(0, Math.min(1, o / 100));
+}
+
+function traceShapeItem(
+  ctx: CanvasRenderingContext2D,
+  item: Record<string, unknown>,
+  frame: number,
+  trim: { start: number; end: number; offset: number } | null,
+): void {
+  const ty = item.ty as string;
+  if (ty === 'el') {
+    const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
+    const sz = evalLottieProp(item.s as LottieProp, frame, [40, 40]);
+    ctx.ellipse(pos[0], pos[1], Math.abs(sz[0]) * 0.5, Math.abs(sz[1]) * 0.5, 0, 0, Math.PI * 2);
+  } else if (ty === 'rc') {
+    const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
+    const sz = evalLottieProp(item.s as LottieProp, frame, [40, 40]);
+    const rad = evalLottieProp(item.r as LottieProp, frame, [0])[0] ?? 0;
+    ctx.roundRect(pos[0] - sz[0] * 0.5, pos[1] - sz[1] * 0.5, sz[0], sz[1], rad);
+  } else if (ty === 'sr') {
+    const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
+    const pts = Math.max(3, Math.round(evalLottieProp(item.pt as LottieProp, frame, [5])[0] ?? 5));
+    const orad = evalLottieProp(item.or as LottieProp, frame, [40])[0] ?? 40;
+    const irad = evalLottieProp(item.ir as LottieProp, frame, [18])[0] ?? 18;
+    const rot = ((evalLottieProp(item.r as LottieProp, frame, [0])[0] ?? 0) * Math.PI) / 180;
+    const isStar = (item.sy as number | undefined) !== 2;
+    const totalPts = isStar ? pts * 2 : pts;
+    for (let i = 0; i < totalPts; i++) {
+      const r = isStar && i % 2 === 1 ? irad : orad;
+      const a = (i / totalPts) * Math.PI * 2 - Math.PI / 2 + rot;
+      const px = pos[0] + Math.cos(a) * r;
+      const py = pos[1] + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else if (ty === 'sh') {
+    const path = evalLottiePath(item.ks as LottieProp, frame);
+    if (!path || !path.v || path.v.length === 0) return;
+    const v = path.v;
+    const inp = path.i ?? [];
+    const out = path.o ?? [];
+    ctx.moveTo(v[0][0], v[0][1]);
+    for (let idx = 0; idx < v.length - 1; idx++) {
+      const p0 = v[idx];
+      const p1 = v[idx + 1];
+      const o0 = out[idx] ?? [0, 0];
+      const i1 = inp[idx + 1] ?? [0, 0];
+      ctx.bezierCurveTo(p0[0] + o0[0], p0[1] + o0[1], p1[0] + i1[0], p1[1] + i1[1], p1[0], p1[1]);
+    }
+    if (path.c && v.length > 1) {
+      const last = v.length - 1;
+      const p0 = v[last];
+      const p1 = v[0];
+      const o0 = out[last] ?? [0, 0];
+      const i1 = inp[0] ?? [0, 0];
+      ctx.bezierCurveTo(p0[0] + o0[0], p0[1] + o0[1], p1[0] + i1[0], p1[1] + i1[1], p1[0], p1[1]);
+      ctx.closePath();
+    }
+  }
+
+  if (trim && ty === 'el') {
+    // Trim hint is handled on stroke via setLineDash in renderGroup
+    void trim;
+  }
+}
+
+function renderShapeList(
+  ctx: CanvasRenderingContext2D,
+  items: Array<Record<string, unknown>>,
+  frame: number,
+): void {
+  const shapes: Array<Record<string, unknown>> = [];
+  let fill: Record<string, unknown> | null = null;
+  let stroke: Record<string, unknown> | null = null;
+  let trim: { start: number; end: number; offset: number } | null = null;
+  let transformItem: Record<string, unknown> | null = null;
+
+  for (const item of items) {
+    if (item.hd) continue;
+    const ty = item.ty as string;
+    if (ty === 'gr') {
+      ctx.save();
+      const subItems = (item.it as Array<Record<string, unknown>>) ?? [];
+      renderShapeList(ctx, subItems, frame);
+      ctx.restore();
+    } else if (ty === 'tr') {
+      transformItem = item;
+    } else if (ty === 'fl') {
+      fill = item;
+    } else if (ty === 'st') {
+      stroke = item;
+    } else if (ty === 'tm') {
+      const s = evalLottieProp(item.s as LottieProp, frame, [0])[0] ?? 0;
+      const e = evalLottieProp(item.e as LottieProp, frame, [100])[0] ?? 100;
+      const o = evalLottieProp(item.o as LottieProp, frame, [0])[0] ?? 0;
+      trim = { start: s / 100, end: e / 100, offset: (o / 360) % 1 };
+    } else if (ty === 'el' || ty === 'rc' || ty === 'sr' || ty === 'sh') {
+      shapes.push(item);
+    }
+  }
+
+  if (shapes.length === 0) return;
+
+  ctx.save();
+  if (transformItem) {
+    const op = applyLottieTransform(ctx, transformItem as unknown as Record<string, LottieProp>, frame);
+    ctx.globalAlpha *= op;
+  }
+
+  ctx.beginPath();
+  for (const s of shapes) {
+    traceShapeItem(ctx, s, frame, trim);
+  }
+
+  if (fill) {
+    const fOp = (evalLottieProp(fill.o as LottieProp, frame, [100])[0] ?? 100) / 100;
+    ctx.save();
+    ctx.globalAlpha *= fOp;
+    ctx.fillStyle = colorFromLottie(fill.c as LottieProp, frame);
+    ctx.fill((fill.r as number) === 2 ? 'evenodd' : 'nonzero');
+    ctx.restore();
+  }
+
+  if (stroke) {
+    const sOp = (evalLottieProp(stroke.o as LottieProp, frame, [100])[0] ?? 100) / 100;
+    const sw = evalLottieProp(stroke.w as LottieProp, frame, [4])[0] ?? 4;
+    ctx.save();
+    ctx.globalAlpha *= sOp;
+    ctx.strokeStyle = colorFromLottie(stroke.c as LottieProp, frame);
+    ctx.lineWidth = Math.max(1.5, sw);
+    ctx.lineCap = stroke.lc === 2 ? 'round' : stroke.lc === 3 ? 'square' : 'butt';
+    ctx.lineJoin = stroke.lj === 2 ? 'round' : stroke.lj === 3 ? 'bevel' : 'miter';
+    if (trim && Math.abs(trim.end - trim.start) < 0.995) {
+      const approxLen = 600;
+      const seg = Math.max(0, trim.end - trim.start) * approxLen;
+      ctx.setLineDash([seg, approxLen]);
+      ctx.lineDashOffset = -(trim.start + trim.offset) * approxLen;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Parse a standard Bodymovin / Lottie `.json` animation into a `KineticClip`
+ * renderable directly onto `LottieVoxelPlayer` -> `WebVoxelEngine`.
+ */
+export function parseLottieJson(raw: unknown, fallbackName = 'Lottie JSON'): KineticClip {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Invalid Lottie JSON object.');
+  }
+  const doc = raw as Record<string, unknown>;
+  const fr = Number(doc.fr) || 30;
+  const ip = Number(doc.ip) || 0;
+  const op = Number(doc.op) || fr * 3;
+  const w = Number(doc.w) || 512;
+  const h = Number(doc.h) || 512;
+  const layers = Array.isArray(doc.layers) ? (doc.layers as Array<Record<string, unknown>>) : [];
+
+  const duration = Math.max(0.6, (op - ip) / Math.max(1, fr));
+  const label = typeof doc.nm === 'string' && doc.nm.trim() ? doc.nm.trim().slice(0, 20) : fallbackName;
+
+  return {
+    id: `lottie-${Date.now()}`,
+    label,
+    subtitle: `${Math.round(w)}×${Math.round(h)} · ${Math.round(fr)}fps Lottie`,
+    duration,
+    fps: fr,
+    rawJson: raw,
+    render(ctx, size, progress) {
+      const frame = ip + progress * (op - ip);
+      const scale = size / Math.max(w, h);
+      const ox = (size - w * scale) * 0.5;
+      const oy = (size - h * scale) * 0.5;
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+
+      // Render layers bottom-to-top (Lottie stores top layer first)
+      for (let i = layers.length - 1; i >= 0; i--) {
+        const layer = layers[i];
+        if (layer.hd || layer.ty !== 4) continue;
+        const lIp = typeof layer.ip === 'number' ? layer.ip : ip;
+        const lOp = typeof layer.op === 'number' ? layer.op : op;
+        if (frame < lIp || frame > lOp) continue;
+
+        ctx.save();
+        const opVal = applyLottieTransform(ctx, layer.ks as Record<string, LottieProp>, frame);
+        ctx.globalAlpha *= opVal;
+        const shapes = Array.isArray(layer.shapes) ? (layer.shapes as Array<Record<string, unknown>>) : [];
+        renderShapeList(ctx, shapes, frame);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    },
+  };
+}
+
+/**
+ * Drives a `KineticClip` or parsed Lottie `.json` at 60fps into a `VoxelEngine`
+ * via zero-allocation live canvas streaming + motion-coupled fluid wakes.
+ */
+export class LottieVoxelPlayer {
+  private engine: VoxelEngine;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private clip: KineticClip | null = null;
+
+  private progress = 0;
+  private direction: 1 | -1 = 1;
+  private speed = 1.0;
+  private playing = true;
+  private trigger: LottieTriggerMode = 'loop';
+  private hovered = false;
+  private oneShotActive = false;
+  private elapsedSec = 0;
+  private lastRenderedProgress = -1;
+  private lastRenderedSize = 0;
+
+  onProgress?: (progress: number) => void;
+
+  constructor(engine: VoxelEngine) {
+    this.engine = engine;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 64;
+    this.canvas.height = 64;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  get currentClip(): KineticClip | null {
+    return this.clip;
+  }
+
+  get currentProgress(): number {
+    return this.progress;
+  }
+
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
+  get triggerMode(): LottieTriggerMode {
+    return this.trigger;
+  }
+
+  get playbackSpeed(): number {
+    return this.speed;
+  }
+
+  loadClip(
+    clip: KineticClip,
+    opts: { trigger?: LottieTriggerMode; speed?: number; autoplay?: boolean } = {},
+  ): void {
+    this.clip = clip;
+    this.trigger = opts.trigger ?? this.trigger;
+    this.speed = opts.speed ?? this.speed;
+    this.progress = 0;
+    this.direction = 1;
+    this.oneShotActive = false;
+    this.lastRenderedProgress = -1;
+
+    if (opts.autoplay !== undefined) {
+      this.playing = opts.autoplay;
+    } else {
+      this.playing = this.trigger === 'loop' || this.trigger === 'ping-pong';
+    }
+
+    this.engine.setLiveFrameCallback((dt) => this.step(dt));
+    this.renderCurrentFrame(true);
+  }
+
+  detach(): void {
+    this.engine.setLiveFrameCallback(null);
+  }
+
+  play(): void {
+    this.playing = true;
+  }
+
+  pause(): void {
+    this.playing = false;
+  }
+
+  setTrigger(mode: LottieTriggerMode): void {
+    this.trigger = mode;
+    this.direction = 1;
+    this.oneShotActive = false;
+    if (mode === 'loop' || mode === 'ping-pong') {
+      this.playing = true;
+    } else {
+      this.playing = false;
+      this.seek(0);
+    }
+  }
+
+  setSpeed(speed: number): void {
+    this.speed = Math.max(0.2, Math.min(3.0, speed));
+  }
+
+  setHovered(hovering: boolean): void {
+    this.hovered = hovering;
+    if (this.trigger === 'hover') {
+      this.playing = hovering;
+    }
+  }
+
+  triggerOnce(): void {
+    if (this.trigger === 'click') {
+      this.progress = 0;
+      this.direction = 1;
+      this.oneShotActive = true;
+      this.playing = true;
+    }
+  }
+
+  seek(progress01: number): void {
+    this.progress = Math.max(0, Math.min(1, progress01));
+    this.renderCurrentFrame(true);
+    this.onProgress?.(this.progress);
+  }
+
+  private step(dt: number): void {
+    if (!this.clip) return;
+    this.elapsedSec += dt;
+
+    let shouldAdvance = false;
+    if (this.trigger === 'loop' || this.trigger === 'ping-pong') {
+      shouldAdvance = this.playing;
+    } else if (this.trigger === 'hover') {
+      shouldAdvance = this.hovered || this.progress > 0.005;
+    } else if (this.trigger === 'click') {
+      shouldAdvance = this.oneShotActive;
+    }
+
+    if (shouldAdvance) {
+      const stepAmt = (dt * this.speed) / Math.max(0.2, this.clip.duration);
+      if (this.trigger === 'loop') {
+        this.progress = (this.progress + stepAmt) % 1.0;
+      } else if (this.trigger === 'ping-pong') {
+        this.progress += stepAmt * this.direction;
+        if (this.progress >= 1.0) {
+          this.progress = 1.0;
+          this.direction = -1;
+        } else if (this.progress <= 0.0) {
+          this.progress = 0.0;
+          this.direction = 1;
+        }
+      } else if (this.trigger === 'hover') {
+        if (this.hovered) {
+          this.progress = (this.progress + stepAmt) % 1.0;
+        } else {
+          // Ease gracefully back to resting frame 0
+          this.progress = Math.max(0, this.progress - stepAmt * 1.6);
+        }
+      } else if (this.trigger === 'click') {
+        this.progress += stepAmt;
+        if (this.progress >= 1.0) {
+          this.progress = 0;
+          this.oneShotActive = false;
+          this.playing = false;
+        }
+      }
+
+      this.renderCurrentFrame(false);
+      this.onProgress?.(this.progress);
+    } else if (this.lastRenderedProgress < 0) {
+      this.renderCurrentFrame(true);
+    }
+  }
+
+  renderCurrentFrame(force = false): void {
+    if (!this.clip) return;
+    const targetSize = Math.max(28, Math.min(72, Math.round(this.engine.settings.resolution)));
+    if (this.canvas.width !== targetSize || this.canvas.height !== targetSize) {
+      this.canvas.width = targetSize;
+      this.canvas.height = targetSize;
+      force = true;
+    }
+
+    if (
+      !force &&
+      Math.abs(this.progress - this.lastRenderedProgress) < 0.001 &&
+      this.lastRenderedSize === targetSize
+    ) {
+      return;
+    }
+
+    this.lastRenderedProgress = this.progress;
+    this.lastRenderedSize = targetSize;
+
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, targetSize, targetSize);
+    this.clip.render(ctx, targetSize, this.progress, this.elapsedSec);
+    this.engine.updateFromLiveCanvas(this.canvas, this.engine.settings.motionWake);
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "webflow-engine",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": false,
+  "description": "Zero-dependency WebGL2 2.5D liquid PNG-to-voxel & Lottie kinetic UI animation engine.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/menschenkreis/WebFlowEngine.git"
+  },
+  "homepage": "https://github.com/menschenkreis/WebFlowEngine",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

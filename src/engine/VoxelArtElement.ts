@@ -1,0 +1,624 @@
+import {
+  LottieVoxelPlayer,
+  parseLottieJson,
+  type KineticClip,
+} from './LottieVoxelPlayer';
+import { voxelizeImage } from './PngVoxelizer';
+import { sharedVoxelStage, type StageClient } from './SharedVoxelStage';
+import type {
+  DepthMode,
+  EngineSettings,
+  FlowPresetId,
+  ImageSource,
+  LottieTriggerMode,
+  VoxelShape,
+} from './types';
+import { VoxelEngine } from './VoxelEngine';
+
+const TEMPLATE = document.createElement('template');
+TEMPLATE.innerHTML = `
+  <style>
+    :host {
+      display: block;
+      position: relative;
+      contain: layout style;
+      --voxel-touch-action: pan-y;
+    }
+    :host([hidden]) {
+      display: none;
+    }
+    :host([touch-mode="capture"]) {
+      --voxel-touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: var(--voxel-touch-action);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+  <canvas part="canvas"></canvas>
+`;
+
+/**
+ * `<voxel-art>` — Drop-in 2.5D liquid voxel animation Web Component.
+ * Accepts any PNG (`src` attribute or `morphTo()`), renders sculpted bevel/pill/tile/cube
+ * voxels animated by a 2D Navier-Stokes fluid field on a shared WebGL2 stage.
+ */
+export class VoxelArtElement extends HTMLElement {
+  static observedAttributes = [
+    'src',
+    'resolution',
+    'depth-mode',
+    'preset',
+    'shape',
+    'tilt',
+    'paused',
+    'interactive',
+    'auto-key',
+    'stardust',
+    'sequence',
+    'autoplay',
+    'interval',
+    'pause-on-hover',
+  ];
+
+  readonly engine = new VoxelEngine();
+  private kinetic = new LottieVoxelPlayer(this.engine);
+  private kineticActive = false;
+
+  private canvas: HTMLCanvasElement;
+  private ctx2d: CanvasRenderingContext2D;
+  private stageClient: StageClient;
+  private resizeObs: ResizeObserver | null = null;
+  private intersectObs: IntersectionObserver | null = null;
+  private logicalWidth = 300;
+  private logicalHeight = 300;
+  private lastPointerU = 0.5;
+  private lastPointerV = 0.5;
+  private pointerDownTime = 0;
+  private pointerDownPos = { x: 0, y: 0 };
+  private isConnectedOnce = false;
+
+  // Carousel sequence state
+  private sequenceList: ImageSource[] = [];
+  private sequenceIndex = 0;
+  private carouselAutoplay = false;
+  private carouselIntervalSec = 4.0;
+  private pauseOnHover = true;
+  private isHovered = false;
+  private carouselElapsed = 0;
+  private carouselTimerId = 0;
+  private lastCarouselTickMs = 0;
+  private prewarmedIndex = -1;
+  private slideMorphing = false;
+
+  constructor() {
+    super();
+    const shadow = this.attachShadow({ mode: 'open' });
+    shadow.appendChild(TEMPLATE.content.cloneNode(true));
+    this.canvas = shadow.querySelector('canvas')!;
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable.');
+    this.ctx2d = ctx;
+
+    this.stageClient = {
+      engine: this.engine,
+      canvas2d: this.canvas,
+      ctx2d: this.ctx2d,
+      getLogicalSize: () => ({ width: this.logicalWidth, height: this.logicalHeight }),
+      isVisible: true,
+    };
+
+    this.engine.onStatsChange = (stats) => {
+      this.dispatchEvent(new CustomEvent('voxelready', { detail: stats, bubbles: true }));
+    };
+  }
+
+  connectedCallback(): void {
+    if (!this.isConnectedOnce) {
+      this.syncAllAttributes();
+      this.isConnectedOnce = true;
+    }
+
+    this.measureSize();
+    this.setupObservers();
+    this.setupPointerEvents();
+    sharedVoxelStage.register(this.stageClient);
+    this.syncCarouselTimer();
+  }
+
+  disconnectedCallback(): void {
+    this.clearCarouselTimer();
+    sharedVoxelStage.unregister(this.stageClient);
+    this.resizeObs?.disconnect();
+    this.resizeObs = null;
+    this.intersectObs?.disconnect();
+    this.intersectObs = null;
+    this.teardownPointerEvents();
+  }
+
+  attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void {
+    if (oldVal === newVal) return;
+    switch (name) {
+      case 'src':
+        if (newVal) {
+          void this.engine.morphTo(newVal);
+        }
+        break;
+      case 'resolution': {
+        const res = Number(newVal);
+        if (Number.isFinite(res) && res >= 16) {
+          void this.engine.setSettings({ resolution: res });
+        }
+        break;
+      }
+      case 'depth-mode':
+        if (newVal) {
+          void this.engine.setSettings({ depthMode: newVal as DepthMode });
+        }
+        break;
+      case 'preset':
+        if (newVal) {
+          this.engine.setPreset(newVal as FlowPresetId);
+        }
+        break;
+      case 'shape':
+        if (newVal) {
+          void this.engine.setSettings({ shape: newVal as VoxelShape });
+        }
+        break;
+      case 'tilt': {
+        const t = Number(newVal);
+        if (Number.isFinite(t)) {
+          void this.engine.setSettings({ tiltStrength: t });
+        }
+        break;
+      }
+      case 'stardust': {
+        const s = Number(newVal);
+        if (Number.isFinite(s)) {
+          void this.engine.setSettings({ stardust: s });
+        }
+        break;
+      }
+      case 'paused':
+        this.engine.paused = this.hasAttribute('paused');
+        break;
+      case 'interactive':
+        void this.engine.setSettings({ interactive: newVal !== 'false' });
+        break;
+      case 'auto-key':
+        void this.engine.setSettings({ autoKeyBackdrop: this.hasAttribute('auto-key') });
+        break;
+      case 'sequence':
+        if (newVal) {
+          const parsed = this.parseSequenceAttribute(newVal);
+          if (parsed.length > 0) {
+            this.setSequence(parsed, {
+              interval: this.carouselIntervalSec,
+              autoplay: this.carouselAutoplay,
+            });
+          }
+        }
+        break;
+      case 'autoplay': {
+        const enabled = this.hasAttribute('autoplay');
+        if (enabled) this.startCarousel();
+        else this.stopCarousel();
+        break;
+      }
+      case 'interval': {
+        const sec = Number(newVal);
+        if (Number.isFinite(sec) && sec >= 0.8) {
+          this.carouselIntervalSec = sec;
+        }
+        break;
+      }
+      case 'pause-on-hover':
+        this.pauseOnHover = newVal !== 'false';
+        break;
+    }
+  }
+
+  private syncAllAttributes(): void {
+    const preset = this.getAttribute('preset') as FlowPresetId | null;
+    if (preset) this.engine.setPreset(preset);
+
+    const partial: Partial<EngineSettings> = {};
+    const res = this.getAttribute('resolution');
+    if (res && Number.isFinite(Number(res))) partial.resolution = Number(res);
+    const depthMode = this.getAttribute('depth-mode') as DepthMode | null;
+    if (depthMode) partial.depthMode = depthMode;
+    const shape = this.getAttribute('shape') as VoxelShape | null;
+    if (shape) partial.shape = shape;
+    const tilt = this.getAttribute('tilt');
+    if (tilt && Number.isFinite(Number(tilt))) partial.tiltStrength = Number(tilt);
+    const stardust = this.getAttribute('stardust');
+    if (stardust && Number.isFinite(Number(stardust))) partial.stardust = Number(stardust);
+    if (this.hasAttribute('auto-key')) partial.autoKeyBackdrop = true;
+    if (this.getAttribute('interactive') === 'false') partial.interactive = false;
+    this.engine.paused = this.hasAttribute('paused');
+
+    this.engine.settings = { ...this.engine.settings, ...partial };
+
+    const src = this.getAttribute('src');
+    if (src) {
+      void this.engine.loadImage(src, false);
+    }
+
+    const intervalAttr = this.getAttribute('interval');
+    if (intervalAttr && Number.isFinite(Number(intervalAttr)) && Number(intervalAttr) >= 0.8) {
+      this.carouselIntervalSec = Number(intervalAttr);
+    }
+    if (this.getAttribute('pause-on-hover') === 'false') {
+      this.pauseOnHover = false;
+    }
+    const seqAttr = this.getAttribute('sequence');
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const autoplayAttr = this.hasAttribute('autoplay') && !prefersReduced;
+    if (seqAttr) {
+      const parsed = this.parseSequenceAttribute(seqAttr);
+      if (parsed.length > 0) {
+        this.setSequence(parsed, { interval: this.carouselIntervalSec, autoplay: autoplayAttr });
+      }
+    } else if (autoplayAttr) {
+      this.carouselAutoplay = true;
+    }
+  }
+
+  private measureSize(): void {
+    const rect = this.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      this.logicalWidth = rect.width;
+      this.logicalHeight = rect.height;
+    }
+  }
+
+  private setupObservers(): void {
+    this.resizeObs = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          this.logicalWidth = width;
+          this.logicalHeight = height;
+        }
+      }
+    });
+    this.resizeObs.observe(this);
+
+    this.intersectObs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          this.stageClient.isVisible = entry.isIntersecting;
+        }
+      },
+      { rootMargin: '80px' },
+    );
+    this.intersectObs.observe(this);
+  }
+
+  private normalizedCoords(e: PointerEvent): { u: number; v: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    return { u, v };
+  }
+
+  private onPointerMove = (e: PointerEvent): void => {
+    const { u, v } = this.normalizedCoords(e);
+    const du = u - this.lastPointerU;
+    const dv = v - this.lastPointerV;
+    this.lastPointerU = u;
+    this.lastPointerV = v;
+    this.engine.stir(u, v, du, dv);
+  };
+
+  private onPointerDown = (e: PointerEvent): void => {
+    const { u, v } = this.normalizedCoords(e);
+    this.lastPointerU = u;
+    this.lastPointerV = v;
+    this.pointerDownTime = performance.now();
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    this.engine.setVortexHold(true, u, v);
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    const { u, v } = this.normalizedCoords(e);
+    const heldMs = performance.now() - this.pointerDownTime;
+    const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+    this.engine.setVortexHold(false, u, v);
+    if (heldMs < 260 && moved < 10) {
+      this.engine.triggerBloom(u, v);
+      if (this.kineticActive) {
+        this.kinetic.triggerOnce();
+      }
+    }
+  };
+
+  private onPointerEnter = (): void => {
+    this.isHovered = true;
+    if (this.kineticActive) {
+      this.kinetic.setHovered(true);
+    }
+  };
+
+  private onPointerLeave = (): void => {
+    this.isHovered = false;
+    if (this.kineticActive) {
+      this.kinetic.setHovered(false);
+    }
+    this.engine.clearPointer();
+  };
+
+  private setupPointerEvents(): void {
+    this.canvas.addEventListener('pointerenter', this.onPointerEnter);
+    this.canvas.addEventListener('pointermove', this.onPointerMove);
+    this.canvas.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointerup', this.onPointerUp);
+    this.canvas.addEventListener('pointerleave', this.onPointerLeave);
+  }
+
+  private teardownPointerEvents(): void {
+    this.canvas.removeEventListener('pointerenter', this.onPointerEnter);
+    this.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
+  }
+
+  private parseSequenceAttribute(raw: string): string[] {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const arr = JSON.parse(trimmed);
+        if (Array.isArray(arr)) return arr.map(String).filter(Boolean);
+      } catch {
+        // fallback below
+      }
+    }
+    if (trimmed.includes('|')) {
+      return trimmed.split('|').map((s) => s.trim()).filter(Boolean);
+    }
+    return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+
+  private clearCarouselTimer(): void {
+    if (this.carouselTimerId) {
+      window.clearInterval(this.carouselTimerId);
+      this.carouselTimerId = 0;
+    }
+  }
+
+  private syncCarouselTimer(): void {
+    if (!this.isConnected || !this.carouselAutoplay || this.sequenceList.length < 2) {
+      this.clearCarouselTimer();
+      return;
+    }
+    if (this.carouselTimerId) return;
+    this.lastCarouselTickMs = performance.now();
+    this.carouselTimerId = window.setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.25, Math.max(0, (now - this.lastCarouselTickMs) / 1000));
+      this.lastCarouselTickMs = now;
+
+      if (
+        !this.carouselAutoplay ||
+        this.engine.paused ||
+        !this.stageClient.isVisible ||
+        (this.pauseOnHover && this.isHovered) ||
+        this.sequenceList.length < 2 ||
+        this.engine.isMorphing() ||
+        this.slideMorphing
+      ) {
+        return;
+      }
+
+      this.carouselElapsed += dt;
+
+      // Pre-warm next slide halfway through hold interval so transition never hitches
+      const nextIdx = (this.sequenceIndex + 1) % this.sequenceList.length;
+      if (this.carouselElapsed >= this.carouselIntervalSec * 0.5 && this.prewarmedIndex !== nextIdx) {
+        this.prewarmedIndex = nextIdx;
+        const nextSrc = this.sequenceList[nextIdx];
+        const s = this.engine.settings;
+        void voxelizeImage(nextSrc, {
+          resolution: s.resolution,
+          depthMode: s.depthMode,
+          autoKeyBackdrop: s.autoKeyBackdrop,
+          keyTolerance: s.keyTolerance,
+        });
+      }
+
+      if (this.carouselElapsed >= this.carouselIntervalSec) {
+        this.carouselElapsed = 0;
+        this.prewarmedIndex = -1;
+        void this.nextSlide();
+      }
+    }, 50);
+  }
+
+  // Public Carousel API
+  get carouselIndex(): number {
+    return this.sequenceIndex;
+  }
+
+  get carouselRunning(): boolean {
+    return this.carouselAutoplay;
+  }
+
+  get carouselProgress(): number {
+    if (!this.carouselAutoplay || this.sequenceList.length < 2) return 0;
+    return Math.max(0, Math.min(1, this.carouselElapsed / Math.max(0.2, this.carouselIntervalSec)));
+  }
+
+  setSequence(
+    sources: ImageSource[],
+    opts: { interval?: number; autoplay?: boolean; startIndex?: number; animateFirst?: boolean } = {},
+  ): void {
+    this.clearKineticClip();
+    this.sequenceList = [...sources];
+    if (opts.interval !== undefined && Number.isFinite(opts.interval) && opts.interval >= 0.8) {
+      this.carouselIntervalSec = opts.interval;
+    }
+    this.carouselElapsed = 0;
+    this.prewarmedIndex = -1;
+
+    if (this.sequenceList.length > 0) {
+      const idx = Math.max(0, Math.min(this.sequenceList.length - 1, opts.startIndex ?? 0));
+      void this.goToSlide(idx, opts.animateFirst ?? false);
+    }
+
+    if (opts.autoplay !== undefined) {
+      if (opts.autoplay) this.startCarousel();
+      else this.stopCarousel();
+    } else {
+      this.syncCarouselTimer();
+    }
+  }
+
+  startCarousel(): void {
+    this.carouselAutoplay = true;
+    this.syncCarouselTimer();
+  }
+
+  stopCarousel(): void {
+    this.carouselAutoplay = false;
+    this.carouselElapsed = 0;
+    this.clearCarouselTimer();
+  }
+
+  async goToSlide(index: number, animate = true): Promise<void> {
+    if (this.sequenceList.length === 0) return;
+    const total = this.sequenceList.length;
+    const wrapped = ((index % total) + total) % total;
+    this.sequenceIndex = wrapped;
+    this.carouselElapsed = 0;
+    this.prewarmedIndex = -1;
+
+    const source = this.sequenceList[wrapped];
+    this.clearKineticClip();
+    this.dispatchEvent(
+      new CustomEvent('carouselchange', {
+        detail: { index: wrapped, total, source },
+        bubbles: true,
+      }),
+    );
+
+    this.slideMorphing = true;
+    try {
+      if (animate) {
+        await this.engine.morphTo(source);
+      } else {
+        await this.engine.loadImage(source, false);
+      }
+    } finally {
+      this.slideMorphing = false;
+    }
+  }
+
+  nextSlide(): Promise<void> {
+    return this.goToSlide(this.sequenceIndex + 1, true);
+  }
+
+  prevSlide(): Promise<void> {
+    return this.goToSlide(this.sequenceIndex - 1, true);
+  }
+
+  // Public Kinetic / Lottie API
+  get kineticPlayer(): LottieVoxelPlayer {
+    return this.kinetic;
+  }
+
+  get isKineticMode(): boolean {
+    return this.kineticActive;
+  }
+
+  setKineticClip(
+    clip: KineticClip,
+    opts: { trigger?: LottieTriggerMode; speed?: number; autoplay?: boolean } = {},
+  ): void {
+    this.stopCarousel();
+    this.kineticActive = true;
+    this.kinetic.loadClip(clip, opts);
+  }
+
+  loadLottieJson(
+    json: unknown,
+    opts: { name?: string; trigger?: LottieTriggerMode; speed?: number; autoplay?: boolean } = {},
+  ): KineticClip {
+    const clip = parseLottieJson(json, opts.name);
+    this.setKineticClip(clip, opts);
+    return clip;
+  }
+
+  clearKineticClip(): void {
+    if (!this.kineticActive) return;
+    this.kineticActive = false;
+    this.kinetic.detach();
+  }
+
+  seekKinetic(progress01: number): void {
+    if (this.kineticActive) {
+      this.kinetic.seek(progress01);
+    }
+  }
+
+  playKinetic(): void {
+    if (this.kineticActive) {
+      this.kinetic.play();
+    }
+  }
+
+  pauseKinetic(): void {
+    if (this.kineticActive) {
+      this.kinetic.pause();
+    }
+  }
+
+  // Public JS API
+  morphTo(source: ImageSource, durationSec?: number): Promise<void> {
+    this.clearKineticClip();
+    return this.engine.morphTo(source, durationSec);
+  }
+
+  loadFile(file: File): Promise<void> {
+    this.clearKineticClip();
+    return this.engine.morphTo(file);
+  }
+
+  triggerBloom(u = 0.5, v = 0.5): void {
+    this.engine.triggerBloom(u, v);
+  }
+
+  pause(): void {
+    this.setAttribute('paused', '');
+  }
+
+  play(): void {
+    this.removeAttribute('paused');
+  }
+
+  async updateSettings(partial: Partial<EngineSettings>): Promise<void> {
+    await this.engine.setSettings(partial);
+    if (this.kineticActive) {
+      this.kinetic.renderCurrentFrame(true);
+    }
+  }
+
+  exportSnapshot(): string {
+    return this.canvas.toDataURL('image/png');
+  }
+}
+
+export function registerVoxelArtElement(tagName = 'voxel-art'): void {
+  if (!customElements.get(tagName)) {
+    customElements.define(tagName, VoxelArtElement);
+  }
+}
