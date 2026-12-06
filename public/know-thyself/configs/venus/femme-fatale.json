@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "femme-fatale",
+  "deck": "venus",
+  "title": "The Femme Fatale",
+  "tagline": "Magnetic · Velvet · Sharp",
+  "cardPng": "/know-thyself/cards/venus/femme-fatale.png",
+  "lottieJson": "/know-thyself/lottie/venus/femme-fatale.json",
+  "voxel": {
+    "preset": "flowstate",
+    "shape": "bevel",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 1.05,
+    "swirl": 0.82,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "poet",
+  "deck": "mars",
+  "title": "The Poet",
+  "tagline": "Replies in Stanzas · Cries at Adverts",
+  "cardPng": "/know-thyself/cards/mars/poet.png",
+  "lottieJson": "/know-thyself/lottie/mars/poet.json",
+  "voxel": {
+    "preset": "liquid-silk",
+    "shape": "bevel",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.72,
+    "swirl": 0.44,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}

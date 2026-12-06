@@ -56,6 +56,18 @@ const lottieData = await fetch('/anim.json').then((r) => r.json());
 el.loadLottieJson(lottieData, { trigger: 'hover', speed: 1.0 });
 ```
 
+## Know Thyself Oracle Asset Pack
+
+`public/know-thyself/` bundles a complete ready-to-deploy asset pack for `trippy.ch/know-thyself`:
+
+- `public/know-thyself/cards/{venus,mars}/<slug>.png` — 28 web-optimized `256×384` (2:3) tarot card faces (16 Venus + 12 Mars)
+- `public/know-thyself/lottie/{venus,mars}/<slug>.json` — 28 bespoke Bodymovin v5.7.4 Lottie kinetic sigils styled in aubergine, champagne gold, electric cobalt, violet, and coral
+- `public/know-thyself/ui/` — 4 ambient UI emblem Lotties (`consulting-stars.json`, `deck-venus.json`, `deck-mars.json`, `deck-both.json`)
+- `public/know-thyself/configs/{venus,mars}/<slug>.json` — 28 curated `WebFlowEngine` preset/fluid configs
+- `public/know-thyself/manifest.json` — Master index of all 28 archetypes and 4 UI emblems
+
+Regenerate from source PNGs on macOS with `node scripts/generate-know-thyself-assets.mjs`.
+
 ## License
 
 MIT — see [LICENSE](./LICENSE).

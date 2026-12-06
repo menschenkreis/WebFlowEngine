@@ -143,16 +143,55 @@ interface LottieBezierData {
   c?: boolean;
 }
 
+function lerpVec2(a: [number, number], b: [number, number], t: number): [number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
 function evalLottiePath(prop: LottieProp | undefined, frame: number): LottieBezierData | null {
   if (!prop || !prop.k) return null;
   if (Array.isArray(prop.k) && prop.k.length > 0) {
-    const kfs = prop.k as Array<{ t: number; s?: LottieBezierData[] | LottieBezierData }>;
-    let chosen = kfs[0];
-    for (const kf of kfs) {
-      if (frame >= kf.t) chosen = kf;
+    type PathKeyframe = {
+      t: number;
+      s?: LottieBezierData[] | LottieBezierData;
+      e?: LottieBezierData[] | LottieBezierData;
+      o?: { x: number | number[]; y: number | number[] };
+      i?: { x: number | number[]; y: number | number[] };
+      h?: number;
+    };
+    const kfs = prop.k as PathKeyframe[];
+    const unwrap = (val: LottieBezierData[] | LottieBezierData | undefined): LottieBezierData | null =>
+      !val ? null : Array.isArray(val) ? (val[0] ?? null) : val;
+
+    if (frame <= kfs[0].t || kfs.length === 1) return unwrap(kfs[0].s);
+    const last = kfs[kfs.length - 1];
+    if (frame >= last.t) return unwrap(last.e ?? last.s);
+
+    for (let idx = 0; idx < kfs.length - 1; idx++) {
+      const kf = kfs[idx];
+      const next = kfs[idx + 1];
+      if (frame >= kf.t && frame <= next.t) {
+        const sPath = unwrap(kf.s);
+        if (!sPath || kf.h === 1) return sPath;
+        const ePath = unwrap(kf.e ?? next.s);
+        if (!ePath || sPath.v.length !== ePath.v.length) return sPath;
+
+        const span = Math.max(1e-5, next.t - kf.t);
+        const rawT = (frame - kf.t) / span;
+        const eased = cubicBezierEase(
+          firstNum(kf.o?.x, 0.33),
+          firstNum(kf.o?.y, 0.0),
+          firstNum(kf.i?.x, 0.67),
+          firstNum(kf.i?.y, 1.0),
+          rawT,
+        );
+
+        const v = sPath.v.map((pt, j) => lerpVec2(pt, ePath.v[j], eased));
+        const inp = sPath.i.map((pt, j) => lerpVec2(pt, ePath.i?.[j] ?? pt, eased));
+        const out = sPath.o.map((pt, j) => lerpVec2(pt, ePath.o?.[j] ?? pt, eased));
+        return { v, i: inp, o: out, c: sPath.c };
+      }
     }
-    const val = Array.isArray(chosen.s) ? chosen.s[0] : chosen.s;
-    return val ?? null;
+    return unwrap(last.s);
   }
   return prop.k as LottieBezierData;
 }
@@ -185,18 +224,21 @@ function traceShapeItem(
   ctx: CanvasRenderingContext2D,
   item: Record<string, unknown>,
   frame: number,
-  trim: { start: number; end: number; offset: number } | null,
-): void {
+): number {
   const ty = item.ty as string;
   if (ty === 'el') {
     const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
     const sz = evalLottieProp(item.s as LottieProp, frame, [40, 40]);
-    ctx.ellipse(pos[0], pos[1], Math.abs(sz[0]) * 0.5, Math.abs(sz[1]) * 0.5, 0, 0, Math.PI * 2);
+    const rx = Math.abs(sz[0]) * 0.5;
+    const ry = Math.abs(sz[1]) * 0.5;
+    ctx.ellipse(pos[0], pos[1], rx, ry, 0, 0, Math.PI * 2);
+    return Math.PI * (3 * (rx + ry) - Math.sqrt(Math.max(0, (3 * rx + ry) * (rx + 3 * ry))));
   } else if (ty === 'rc') {
     const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
     const sz = evalLottieProp(item.s as LottieProp, frame, [40, 40]);
     const rad = evalLottieProp(item.r as LottieProp, frame, [0])[0] ?? 0;
     ctx.roundRect(pos[0] - sz[0] * 0.5, pos[1] - sz[1] * 0.5, sz[0], sz[1], rad);
+    return 2 * (Math.abs(sz[0]) + Math.abs(sz[1]));
   } else if (ty === 'sr') {
     const pos = evalLottieProp(item.p as LottieProp, frame, [0, 0]);
     const pts = Math.max(3, Math.round(evalLottieProp(item.pt as LottieProp, frame, [5])[0] ?? 5));
@@ -205,21 +247,36 @@ function traceShapeItem(
     const rot = ((evalLottieProp(item.r as LottieProp, frame, [0])[0] ?? 0) * Math.PI) / 180;
     const isStar = (item.sy as number | undefined) !== 2;
     const totalPts = isStar ? pts * 2 : pts;
+    let len = 0;
+    let prevX = 0;
+    let prevY = 0;
+    let firstX = 0;
+    let firstY = 0;
     for (let i = 0; i < totalPts; i++) {
       const r = isStar && i % 2 === 1 ? irad : orad;
       const a = (i / totalPts) * Math.PI * 2 - Math.PI / 2 + rot;
       const px = pos[0] + Math.cos(a) * r;
       const py = pos[1] + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      if (i === 0) {
+        ctx.moveTo(px, py);
+        firstX = px;
+        firstY = py;
+      } else {
+        ctx.lineTo(px, py);
+        len += Math.hypot(px - prevX, py - prevY);
+      }
+      prevX = px;
+      prevY = py;
     }
     ctx.closePath();
+    return len + Math.hypot(firstX - prevX, firstY - prevY);
   } else if (ty === 'sh') {
     const path = evalLottiePath(item.ks as LottieProp, frame);
-    if (!path || !path.v || path.v.length === 0) return;
+    if (!path || !path.v || path.v.length === 0) return 0;
     const v = path.v;
     const inp = path.i ?? [];
     const out = path.o ?? [];
+    let len = 0;
     ctx.moveTo(v[0][0], v[0][1]);
     for (let idx = 0; idx < v.length - 1; idx++) {
       const p0 = v[idx];
@@ -227,6 +284,7 @@ function traceShapeItem(
       const o0 = out[idx] ?? [0, 0];
       const i1 = inp[idx + 1] ?? [0, 0];
       ctx.bezierCurveTo(p0[0] + o0[0], p0[1] + o0[1], p1[0] + i1[0], p1[1] + i1[1], p1[0], p1[1]);
+      len += Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 1.12;
     }
     if (path.c && v.length > 1) {
       const last = v.length - 1;
@@ -236,13 +294,11 @@ function traceShapeItem(
       const i1 = inp[0] ?? [0, 0];
       ctx.bezierCurveTo(p0[0] + o0[0], p0[1] + o0[1], p1[0] + i1[0], p1[1] + i1[1], p1[0], p1[1]);
       ctx.closePath();
+      len += Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 1.12;
     }
+    return len;
   }
-
-  if (trim && ty === 'el') {
-    // Trim hint is handled on stroke via setLineDash in renderGroup
-    void trim;
-  }
+  return 0;
 }
 
 function renderShapeList(
@@ -289,8 +345,9 @@ function renderShapeList(
   }
 
   ctx.beginPath();
+  let totalPerimeter = 0;
   for (const s of shapes) {
-    traceShapeItem(ctx, s, frame, trim);
+    totalPerimeter += traceShapeItem(ctx, s, frame);
   }
 
   if (fill) {
@@ -312,9 +369,9 @@ function renderShapeList(
     ctx.lineCap = stroke.lc === 2 ? 'round' : stroke.lc === 3 ? 'square' : 'butt';
     ctx.lineJoin = stroke.lj === 2 ? 'round' : stroke.lj === 3 ? 'bevel' : 'miter';
     if (trim && Math.abs(trim.end - trim.start) < 0.995) {
-      const approxLen = 600;
-      const seg = Math.max(0, trim.end - trim.start) * approxLen;
-      ctx.setLineDash([seg, approxLen]);
+      const approxLen = Math.max(12, totalPerimeter);
+      const seg = Math.max(0.5, trim.end - trim.start) * approxLen;
+      ctx.setLineDash([seg, approxLen * 2]);
       ctx.lineDashOffset = -(trim.start + trim.offset) * approxLen;
     }
     ctx.stroke();

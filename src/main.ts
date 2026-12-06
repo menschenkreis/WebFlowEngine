@@ -55,6 +55,80 @@ const lottieTriggerSelect = document.getElementById('lottie-trigger') as HTMLSel
 const lottieSpeedSelect = document.getElementById('lottie-speed') as HTMLSelectElement;
 const jsonDialog = document.getElementById('json-dialog') as HTMLDialogElement;
 const jsonPreview = document.getElementById('json-preview') as HTMLTextAreaElement;
+const ktFilterBar = document.getElementById('kt-filter-bar')!;
+const ktRenderMode = document.getElementById('kt-render-mode')!;
+
+interface KnowThyselfCard {
+  id: string;
+  deck: 'venus' | 'mars';
+  title: string;
+  tagline: string;
+  cardPng: string;
+  lottieJson: string;
+  voxel: {
+    preset: FlowPresetId;
+    shape: VoxelShape;
+    resolution: number;
+    depthMode: DepthMode;
+    depthScale: number;
+    gap: number;
+    specular: number;
+    tiltStrength: number;
+    autoKeyBackdrop: boolean;
+  };
+  fluid: {
+    flowSpeed: number;
+    swirl: number;
+    linger: number;
+    stardust: number;
+    motionWake: number;
+  };
+}
+
+interface KnowThyselfUiEmblem {
+  id: string;
+  title: string;
+  tagline: string;
+  lottieJson: string;
+  voxel: {
+    preset: FlowPresetId;
+    shape: VoxelShape;
+    resolution: number;
+    depthMode: DepthMode;
+    motionWake: number;
+  };
+}
+
+interface KnowThyselfManifest {
+  cards: KnowThyselfCard[];
+  uiEmblems: KnowThyselfUiEmblem[];
+}
+
+let ktManifest: KnowThyselfManifest | null = null;
+let ktFilter: 'all' | 'venus' | 'mars' | 'ui' = 'all';
+let ktViewMode: 'png' | 'lottie' = 'png';
+let ktGalleryObserver: IntersectionObserver | null = null;
+let activeDeckAssets: ArtworkAsset[] | null = null;
+const lottieJsonCache = new Map<string, unknown>();
+
+const ASSET_BASE = './';
+
+function assetUrl(p: string): string {
+  if (/^(data:|blob:|https?:)/i.test(p)) return p;
+  return `${ASSET_BASE}${p.replace(/^\/+/, '')}`;
+}
+
+async function fetchLottiePayload(url: string): Promise<unknown> {
+  const resolved = assetUrl(url);
+  const cached = lottieJsonCache.get(resolved);
+  if (cached) return cached;
+  const data = await fetch(resolved).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  });
+  lottieJsonCache.set(resolved, data);
+  return data;
+}
 
 const prefersReducedMotion =
   typeof window !== 'undefined' &&
@@ -240,6 +314,9 @@ async function applySceneJsonText(rawText: string): Promise<void> {
 }
 
 function getAllArtworks(): ArtworkAsset[] {
+  if (activeDeckAssets && activeDeckAssets.length > 0) {
+    return activeDeckAssets;
+  }
   return [...artworks, ...customUploads];
 }
 
@@ -330,7 +407,15 @@ function setHeroMode(mode: 'png' | 'lottie'): void {
 function renderArtworkPills(): void {
   const all = getAllArtworks();
   artworkPills.innerHTML = '';
-  for (const item of all) {
+
+  let visible = all;
+  if (all.length > 8) {
+    const activeIdx = Math.max(0, all.findIndex((a) => a.id === activeArtworkId));
+    const start = Math.max(0, Math.min(all.length - 6, activeIdx - 2));
+    visible = all.slice(start, start + 6);
+  }
+
+  for (const item of visible) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `morph-pill${item.id === activeArtworkId ? ' is-active' : ''}`;
@@ -339,6 +424,24 @@ function renderArtworkPills(): void {
       selectArtwork(item.id);
     });
     artworkPills.appendChild(btn);
+  }
+
+  if (activeDeckAssets) {
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'morph-pill';
+    resetBtn.textContent = 'Default 5';
+    resetBtn.addEventListener('click', () => {
+      activeDeckAssets = null;
+      activeArtworkId = artworks[0].id;
+      renderArtworkPills();
+      heroVoxel.setSequence(
+        getAllArtworks().map((a) => a.pngUrl),
+        { interval: carouselIntervalSec, autoplay: !prefersReducedMotion, startIndex: 0, animateFirst: true },
+      );
+      syncCarouselUI();
+    });
+    artworkPills.appendChild(resetBtn);
   }
 }
 
@@ -539,19 +642,53 @@ function setupDragAndDrop(): void {
 }
 
 function setupShowcase(): void {
-  // Deck cards
-  (document.getElementById('deck-venus') as VoxelArtElement).setAttribute('src', microIcons.venus);
-  (document.getElementById('deck-mars') as VoxelArtElement).setAttribute('src', microIcons.mars);
+  // Deck cards — upgrade to generated Know Thyself UI Lottie emblems when available
+  const deckVenus = document.getElementById('deck-venus') as VoxelArtElement;
+  const deckMars = document.getElementById('deck-mars') as VoxelArtElement;
   const deckBoth = document.getElementById('deck-both') as VoxelArtElement;
+
+  deckVenus.setAttribute('src', microIcons.venus);
+  deckMars.setAttribute('src', microIcons.mars);
   deckBoth.setSequence([microIcons.both, microIcons.venus, microIcons.mars], {
     interval: 5.0,
     autoplay: !prefersReducedMotion,
     startIndex: 0,
   });
 
+  void Promise.all([
+    fetchLottiePayload('/know-thyself/ui/deck-venus.json'),
+    fetchLottiePayload('/know-thyself/ui/deck-mars.json'),
+    fetchLottiePayload('/know-thyself/ui/deck-both.json'),
+  ])
+    .then(([venusLottie, marsLottie, bothLottie]) => {
+      deckVenus.loadLottieJson(venusLottie, {
+        name: 'Venus Deck',
+        trigger: 'hover',
+        speed: 1.0,
+        autoplay: false,
+      });
+      deckMars.loadLottieJson(marsLottie, {
+        name: 'Mars Deck',
+        trigger: 'hover',
+        speed: 1.0,
+        autoplay: false,
+      });
+      deckBoth.loadLottieJson(bothLottie, {
+        name: 'Both Decks',
+        trigger: 'loop',
+        speed: 0.85,
+        autoplay: !prefersReducedMotion,
+      });
+    })
+    .catch(() => {
+      // keep micro-icon fallback
+    });
+
   document.querySelectorAll<HTMLElement>('[data-bloom-child]').forEach((card) => {
+    const child = card.querySelector('voxel-art') as VoxelArtElement | null;
+    card.addEventListener('pointerenter', () => child?.kineticPlayer.setHovered(true));
+    card.addEventListener('pointerleave', () => child?.kineticPlayer.setHovered(false));
     card.addEventListener('click', () => {
-      const child = card.querySelector('voxel-art') as VoxelArtElement | null;
       child?.triggerBloom(0.5, 0.5);
     });
   });
@@ -585,44 +722,8 @@ function setupShowcase(): void {
     clickVoxel.kineticPlayer.triggerOnce();
   });
 
-  // Oracle archetype gallery cards
-  const showcaseIds = ['the-witch', 'the-poet', 'the-goth', 'eye-mirror'];
-  oracleGallery.innerHTML = '';
-  for (const id of showcaseIds) {
-    const art = artworks.find((a) => a.id === id);
-    if (!art) continue;
-
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'oracle-card';
-
-    const stage = document.createElement('div');
-    stage.className = 'oracle-card-stage';
-    const voxel = document.createElement('voxel-art') as VoxelArtElement;
-    voxel.setAttribute('resolution', '56');
-    voxel.setAttribute('preset', 'relief');
-    voxel.setAttribute('shape', 'bevel');
-    voxel.setAttribute('stardust', '0.18');
-    voxel.setAttribute('src', art.pngUrl);
-    stage.appendChild(voxel);
-
-    const title = document.createElement('h4');
-    title.className = 'oracle-card-title';
-    title.textContent = art.label;
-
-    const sub = document.createElement('span');
-    sub.className = 'oracle-card-sub';
-    sub.textContent = art.archetype;
-
-    card.append(stage, title, sub);
-    card.addEventListener('click', () => {
-      if (heroMode !== 'png') setHeroMode('png');
-      selectArtwork(art.id);
-      document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
-    });
-
-    oracleGallery.appendChild(card);
-  }
+  // Know Thyself 28-Card Asset Pack Gallery + Filter Controls
+  setupKnowThyselfGallery();
 
   // Quiz micro-icons
   (document.getElementById('micro-crown') as VoxelArtElement).setAttribute('src', microIcons.crown);
@@ -895,6 +996,378 @@ function setupControls(): void {
       showToast('Invalid JSON — check syntax and try again');
     }
   });
+}
+
+function loadDeckIntoHero(filter: 'venus' | 'mars' | 'all'): void {
+  if (!ktManifest) return;
+  const cards =
+    filter === 'all' ? ktManifest.cards : ktManifest.cards.filter((c) => c.deck === filter);
+  if (cards.length === 0) return;
+
+  activeDeckAssets = cards.map((c) => ({
+    id: `${c.deck}-${c.id}`,
+    label: c.title,
+    archetype: c.tagline,
+    pngUrl: assetUrl(c.cardPng),
+  }));
+  activeArtworkId = activeDeckAssets[0].id;
+
+  if (heroMode !== 'png') {
+    heroMode = 'png';
+    modeTabPng.classList.add('is-active');
+    modeTabPng.setAttribute('aria-selected', 'true');
+    modeTabLottie.classList.remove('is-active');
+    modeTabLottie.setAttribute('aria-selected', 'false');
+    pngControlsWrap.hidden = false;
+    lottieControlsWrap.hidden = true;
+  }
+
+  renderArtworkPills();
+  heroVoxel.setSequence(
+    activeDeckAssets.map((a) => a.pngUrl),
+    {
+      interval: carouselIntervalSec,
+      autoplay: !prefersReducedMotion,
+      startIndex: 0,
+      animateFirst: true,
+    },
+  );
+  syncCarouselUI();
+  document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
+  showToast(`Loaded ${cards.length} ${filter === 'all' ? 'Know Thyself' : filter} cards into carousel`);
+}
+
+function renderKnowThyselfGallery(): void {
+  ktGalleryObserver?.disconnect();
+  ktGalleryObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const el = entry.target as HTMLElement;
+        const loadFn = (el as unknown as { __ktLoad?: () => void }).__ktLoad;
+        if (loadFn) {
+          loadFn();
+          delete (el as unknown as { __ktLoad?: () => void }).__ktLoad;
+        }
+        ktGalleryObserver?.unobserve(el);
+      }
+    },
+    { rootMargin: '260px' },
+  );
+
+  oracleGallery.innerHTML = '';
+  if (!ktManifest) return;
+
+  if (ktFilter === 'ui') {
+    for (const emb of ktManifest.uiEmblems) {
+      const card = document.createElement('article');
+      card.className = 'oracle-card';
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'oracle-card-trigger';
+
+      const stage = document.createElement('div');
+      stage.className = 'oracle-card-stage';
+      const badge = document.createElement('span');
+      badge.className = 'kt-deck-badge is-ui';
+      badge.textContent = 'UI Emblem';
+
+      const voxel = document.createElement('voxel-art') as VoxelArtElement;
+      voxel.setAttribute('resolution', '48');
+      voxel.setAttribute('preset', emb.voxel.preset);
+      voxel.setAttribute('shape', emb.voxel.shape);
+      voxel.setAttribute('stardust', '0.22');
+      stage.append(voxel, badge);
+
+      const title = document.createElement('h4');
+      title.className = 'oracle-card-title';
+      title.textContent = emb.title;
+
+      const sub = document.createElement('span');
+      sub.className = 'oracle-card-sub';
+      sub.textContent = emb.tagline;
+
+      trigger.append(stage, title, sub);
+      trigger.addEventListener('click', async () => {
+        try {
+          const raw = await fetchLottiePayload(emb.lottieJson);
+          if (heroMode !== 'lottie') setHeroMode('lottie');
+          const clip = heroVoxel.loadLottieJson(raw, {
+            name: emb.title,
+            trigger: 'loop',
+            speed: 1.0,
+            autoplay: true,
+          });
+          customClips = [clip, ...customClips.filter((c) => c.label !== clip.label)].slice(0, 4);
+          activeClipId = clip.id;
+          renderLottieClipPills();
+          syncLottieUI();
+          document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
+        } catch {
+          showToast('Could not load UI emblem JSON');
+        }
+      });
+
+      const footer = document.createElement('div');
+      footer.className = 'oracle-card-footer';
+      const tag = document.createElement('span');
+      tag.className = 'card-asset-tag';
+      tag.textContent = 'Lottie · 5.7.4';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'card-json-btn';
+      copyBtn.textContent = '{ } JSON';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          const lottiePayload = await fetchLottiePayload(emb.lottieJson);
+          const payload = { engine: 'WebFlowEngine', ...emb, lottie: lottiePayload };
+          const ok = await copyTextToClipboard(JSON.stringify(payload, null, 2));
+          showToast(ok ? `Copied ${emb.title} JSON` : 'Copy failed');
+        } catch {
+          showToast('Failed to fetch JSON');
+        }
+      });
+      footer.append(tag, copyBtn);
+
+      card.append(trigger, footer);
+      oracleGallery.appendChild(card);
+
+      (card as unknown as { __ktLoad?: () => void }).__ktLoad = () => {
+        void fetchLottiePayload(emb.lottieJson).then((raw) => {
+          voxel.loadLottieJson(raw, {
+            name: emb.title,
+            trigger: 'loop',
+            speed: 0.95,
+            autoplay: !prefersReducedMotion,
+          });
+        });
+      };
+      ktGalleryObserver.observe(card);
+    }
+    return;
+  }
+
+  const cards =
+    ktFilter === 'all' ? ktManifest.cards : ktManifest.cards.filter((c) => c.deck === ktFilter);
+
+  for (const item of cards) {
+    const card = document.createElement('article');
+    card.className = 'oracle-card';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'oracle-card-trigger';
+
+    const stage = document.createElement('div');
+    stage.className = `oracle-card-stage${ktViewMode === 'png' ? ' is-portrait' : ''}`;
+    const badge = document.createElement('span');
+    badge.className = `kt-deck-badge${item.deck === 'mars' ? ' is-mars' : ''}`;
+    badge.textContent = item.deck;
+
+    const voxel = document.createElement('voxel-art') as VoxelArtElement;
+    voxel.setAttribute('resolution', ktViewMode === 'png' ? '50' : '46');
+    voxel.setAttribute('preset', item.voxel.preset);
+    voxel.setAttribute('shape', item.voxel.shape);
+    voxel.setAttribute('stardust', '0.16');
+    stage.append(voxel, badge);
+
+    const title = document.createElement('h4');
+    title.className = 'oracle-card-title';
+    title.textContent = item.title;
+
+    const sub = document.createElement('span');
+    sub.className = 'oracle-card-sub';
+    sub.textContent = item.tagline;
+
+    trigger.append(stage, title, sub);
+
+    if (ktViewMode === 'lottie') {
+      card.addEventListener('pointerenter', () => voxel.kineticPlayer.setHovered(true));
+      card.addEventListener('pointerleave', () => voxel.kineticPlayer.setHovered(false));
+    }
+
+    trigger.addEventListener('click', async () => {
+      if (ktViewMode === 'lottie') {
+        try {
+          const raw = await fetchLottiePayload(item.lottieJson);
+          if (heroMode !== 'lottie') setHeroMode('lottie');
+          applyPreset(item.voxel.preset);
+          await heroVoxel.updateSettings({
+            shape: item.voxel.shape,
+            motionWake: item.fluid.motionWake,
+          });
+          const clip = heroVoxel.loadLottieJson(raw, {
+            name: item.title,
+            trigger: 'loop',
+            speed: 1.0,
+            autoplay: true,
+          });
+          customClips = [clip, ...customClips.filter((c) => c.label !== clip.label)].slice(0, 4);
+          activeClipId = clip.id;
+          renderLottieClipPills();
+          syncLottieUI();
+          syncStudioFromEngine();
+          document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
+        } catch {
+          showToast('Could not load card Lottie');
+        }
+      } else {
+        activeDeckAssets = [
+          {
+            id: `${item.deck}-${item.id}`,
+            label: item.title,
+            archetype: item.tagline,
+            pngUrl: assetUrl(item.cardPng),
+          },
+          ...cards
+            .filter((c) => c.id !== item.id)
+            .map((c) => ({
+              id: `${c.deck}-${c.id}`,
+              label: c.title,
+              archetype: c.tagline,
+              pngUrl: assetUrl(c.cardPng),
+            })),
+        ];
+        activeArtworkId = activeDeckAssets[0].id;
+        if (heroMode !== 'png') {
+          heroMode = 'png';
+          modeTabPng.classList.add('is-active');
+          modeTabPng.setAttribute('aria-selected', 'true');
+          modeTabLottie.classList.remove('is-active');
+          modeTabLottie.setAttribute('aria-selected', 'false');
+          pngControlsWrap.hidden = false;
+          lottieControlsWrap.hidden = true;
+        }
+        applyPreset(item.voxel.preset);
+        await heroVoxel.updateSettings({
+          shape: item.voxel.shape,
+          depthMode: item.voxel.depthMode,
+        });
+        renderArtworkPills();
+        heroVoxel.setSequence(
+          activeDeckAssets.map((a) => a.pngUrl),
+          { interval: carouselIntervalSec, autoplay: !prefersReducedMotion, startIndex: 0, animateFirst: true },
+        );
+        syncCarouselUI();
+        syncStudioFromEngine();
+        document.getElementById('top')?.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+
+    const footer = document.createElement('div');
+    footer.className = 'oracle-card-footer';
+    const tag = document.createElement('span');
+    tag.className = 'card-asset-tag';
+    tag.textContent = ktViewMode === 'png' ? 'PNG 2:3 · Voxel' : 'Lottie · Hover';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'card-json-btn';
+    copyBtn.textContent = '{ } JSON';
+    copyBtn.title = `Copy ${item.title} WebFlowEngine + Lottie JSON`;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        const lottiePayload = await fetchLottiePayload(item.lottieJson);
+        const fullJson = {
+          engine: 'WebFlowEngine',
+          version: '1.0.0',
+          archetype: item.id,
+          deck: item.deck,
+          title: item.title,
+          tagline: item.tagline,
+          cardPng: item.cardPng,
+          voxel: item.voxel,
+          fluid: item.fluid,
+          lottie: lottiePayload,
+        };
+        const ok = await copyTextToClipboard(JSON.stringify(fullJson, null, 2));
+        showToast(ok ? `Copied ${item.title} JSON` : 'Copy failed');
+      } catch {
+        showToast('Failed to load card JSON');
+      }
+    });
+
+    footer.append(tag, copyBtn);
+    card.append(trigger, footer);
+    oracleGallery.appendChild(card);
+
+    (card as unknown as { __ktLoad?: () => void }).__ktLoad = () => {
+      if (ktViewMode === 'lottie') {
+        void fetchLottiePayload(item.lottieJson).then((raw) => {
+          voxel.loadLottieJson(raw, {
+            name: item.title,
+            trigger: 'hover',
+            speed: 1.0,
+            autoplay: false,
+          });
+        });
+      } else {
+        voxel.setAttribute('src', assetUrl(item.cardPng));
+      }
+    };
+    ktGalleryObserver.observe(card);
+  }
+}
+
+function setupKnowThyselfGallery(): void {
+  ktFilterBar.querySelectorAll<HTMLButtonElement>('[data-kt-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ktFilter = btn.dataset.ktFilter as typeof ktFilter;
+      ktFilterBar.querySelectorAll('.morph-pill').forEach((p) => p.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      renderKnowThyselfGallery();
+    });
+  });
+
+  ktRenderMode.querySelectorAll<HTMLButtonElement>('[data-kt-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ktViewMode = btn.dataset.ktView as typeof ktViewMode;
+      ktRenderMode.querySelectorAll('.mode-tab').forEach((t) => {
+        const active = t === btn;
+        t.classList.toggle('is-active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
+      renderKnowThyselfGallery();
+    });
+  });
+
+  document.getElementById('btn-morph-venus')?.addEventListener('click', () => loadDeckIntoHero('venus'));
+  document.getElementById('btn-morph-mars')?.addEventListener('click', () => loadDeckIntoHero('mars'));
+  document.getElementById('btn-morph-all')?.addEventListener('click', () => loadDeckIntoHero('all'));
+
+  void fetch(assetUrl('know-thyself/manifest.json'))
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json() as Promise<KnowThyselfManifest>;
+    })
+    .then((manifest) => {
+      ktManifest = manifest;
+      renderKnowThyselfGallery();
+    })
+    .catch(() => {
+      // Fallback: show built-in procedural cards if manifest isn't served
+      oracleGallery.innerHTML = '';
+      for (const art of artworks.slice(0, 4)) {
+        const card = document.createElement('article');
+        card.className = 'oracle-card';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'oracle-card-trigger';
+        const stage = document.createElement('div');
+        stage.className = 'oracle-card-stage';
+        const voxel = document.createElement('voxel-art') as VoxelArtElement;
+        voxel.setAttribute('resolution', '56');
+        voxel.setAttribute('src', art.pngUrl);
+        stage.appendChild(voxel);
+        const title = document.createElement('h4');
+        title.className = 'oracle-card-title';
+        title.textContent = art.label;
+        trigger.append(stage, title);
+        card.appendChild(trigger);
+        oracleGallery.appendChild(card);
+      }
+    });
 }
 
 // Initialize

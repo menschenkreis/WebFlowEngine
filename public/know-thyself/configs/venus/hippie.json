@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "hippie",
+  "deck": "venus",
+  "title": "The Hippie",
+  "tagline": "Groovy · Sunlit · Open-Hearted",
+  "cardPng": "/know-thyself/cards/venus/hippie.png",
+  "lottieJson": "/know-thyself/lottie/venus/hippie.json",
+  "voxel": {
+    "preset": "flowstate",
+    "shape": "pill",
+    "resolution": 84,
+    "depthMode": "chroma",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 1.05,
+    "swirl": 0.82,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}

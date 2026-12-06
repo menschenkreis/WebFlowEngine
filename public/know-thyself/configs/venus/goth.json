@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "goth",
+  "deck": "venus",
+  "title": "The Goth",
+  "tagline": "Nocturnal · Velvet · Unapologetic",
+  "cardPng": "/know-thyself/cards/venus/goth.png",
+  "lottieJson": "/know-thyself/lottie/venus/goth.json",
+  "voxel": {
+    "preset": "vortex",
+    "shape": "bevel",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.92,
+    "swirl": 0.96,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}

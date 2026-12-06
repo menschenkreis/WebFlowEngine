@@ -489,9 +489,41 @@
           </div>
         </div>
 
-        <!-- 2. Framed Archetype Card Gallery -->
-        <div class="showcase-block">
-          <h3 class="block-title">Framed Oracle Cards <span class="block-hint">(click any card to morph the hero)</span></h3>
+        <!-- 2. Know Thyself — Complete 28-Card Oracle Asset Pack -->
+        <div class="showcase-block" id="know-thyself-pack">
+          <div class="kt-header">
+            <div>
+              <h3 class="block-title">
+                Know Thyself · 28-Card Oracle Asset Pack
+                <span class="block-hint">(click any card to morph Hero · copy ready-to-use JSON per card)</span>
+              </h3>
+            </div>
+
+            <div class="kt-deck-actions" role="group" aria-label="Morph full decks in hero">
+              <button type="button" id="btn-morph-venus" class="kt-action-btn">Morph Venus 16</button>
+              <button type="button" id="btn-morph-mars" class="kt-action-btn">Morph Mars 12</button>
+              <button type="button" id="btn-morph-all" class="kt-action-btn kt-action-accent">Morph All 28</button>
+            </div>
+          </div>
+
+          <div class="kt-toolbar">
+            <div class="kt-filter-pills" id="kt-filter-bar" role="group" aria-label="Filter Know Thyself assets">
+              <button type="button" class="morph-pill is-active" data-kt-filter="all">All 28</button>
+              <button type="button" class="morph-pill" data-kt-filter="venus">Venus (16)</button>
+              <button type="button" class="morph-pill" data-kt-filter="mars">Mars (12)</button>
+              <button type="button" class="morph-pill" data-kt-filter="ui">UI Emblems (4)</button>
+            </div>
+
+            <div class="mode-switch" id="kt-render-mode" role="tablist" aria-label="Gallery preview style">
+              <button type="button" class="mode-tab is-active" data-kt-view="png" role="tab" aria-selected="true">
+                2.5D Card PNG
+              </button>
+              <button type="button" class="mode-tab" data-kt-view="lottie" role="tab" aria-selected="false">
+                Kinetic Lottie
+              </button>
+            </div>
+          </div>
+
           <div class="oracle-grid" id="oracle-gallery"></div>
         </div>
 

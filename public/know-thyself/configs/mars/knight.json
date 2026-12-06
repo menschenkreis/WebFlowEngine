@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "knight",
+  "deck": "mars",
+  "title": "The Knight",
+  "tagline": "Chivalrous · Steadfast · Protective",
+  "cardPng": "/know-thyself/cards/mars/knight.png",
+  "lottieJson": "/know-thyself/lottie/mars/knight.json",
+  "voxel": {
+    "preset": "relief",
+    "shape": "bevel",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.72,
+    "swirl": 0.44,
+    "linger": 0.78,
+    "stardust": 0.18,
+    "motionWake": 0.8
+  }
+}

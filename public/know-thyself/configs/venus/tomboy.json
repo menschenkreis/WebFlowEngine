@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "tomboy",
+  "deck": "venus",
+  "title": "The Tomboy",
+  "tagline": "Kinetic · Fearless · Playful",
+  "cardPng": "/know-thyself/cards/venus/tomboy.png",
+  "lottieJson": "/know-thyself/lottie/venus/tomboy.json",
+  "voxel": {
+    "preset": "flowstate",
+    "shape": "tile",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 1.05,
+    "swirl": 0.82,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}

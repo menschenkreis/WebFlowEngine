@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "warrior",
+  "deck": "mars",
+  "title": "The Warrior",
+  "tagline": "Composed · Precise · Resolute",
+  "cardPng": "/know-thyself/cards/mars/warrior.png",
+  "lottieJson": "/know-thyself/lottie/mars/warrior.json",
+  "voxel": {
+    "preset": "relief",
+    "shape": "bevel",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.72,
+    "swirl": 0.44,
+    "linger": 0.78,
+    "stardust": 0.18,
+    "motionWake": 0.8
+  }
+}

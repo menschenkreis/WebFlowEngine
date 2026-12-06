@@ -1,0 +1,851 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "pack": "Know Thyself Tarot Pack",
+  "counts": {
+    "totalCards": 28,
+    "venus": 16,
+    "mars": 12,
+    "uiEmblems": 4
+  },
+  "cards": [
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "girl-next-door",
+      "deck": "venus",
+      "title": "The Girl Next Door",
+      "tagline": "Warm · Tender · Unassuming",
+      "cardPng": "/know-thyself/cards/venus/girl-next-door.png",
+      "lottieJson": "/know-thyself/lottie/venus/girl-next-door.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "femme-fatale",
+      "deck": "venus",
+      "title": "The Femme Fatale",
+      "tagline": "Magnetic · Velvet · Sharp",
+      "cardPng": "/know-thyself/cards/venus/femme-fatale.png",
+      "lottieJson": "/know-thyself/lottie/venus/femme-fatale.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "witch",
+      "deck": "venus",
+      "title": "The Witch",
+      "tagline": "Independent · Mystical · Unconventional",
+      "cardPng": "/know-thyself/cards/venus/witch.png",
+      "lottieJson": "/know-thyself/lottie/venus/witch.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "princess",
+      "deck": "venus",
+      "title": "The Princess",
+      "tagline": "Radiant · Dreamy · Regal",
+      "cardPng": "/know-thyself/cards/venus/princess.png",
+      "lottieJson": "/know-thyself/lottie/venus/princess.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "warrior-woman",
+      "deck": "venus",
+      "title": "The Warrior Woman",
+      "tagline": "Fierce · Focused · Heroic",
+      "cardPng": "/know-thyself/cards/venus/warrior-woman.png",
+      "lottieJson": "/know-thyself/lottie/venus/warrior-woman.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "nurse",
+      "deck": "venus",
+      "title": "The Nurse",
+      "tagline": "Devoted · Healing · Luminous",
+      "cardPng": "/know-thyself/cards/venus/nurse.png",
+      "lottieJson": "/know-thyself/lottie/venus/nurse.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "librarian",
+      "deck": "venus",
+      "title": "The Librarian",
+      "tagline": "Curious · Poetic · Knowing",
+      "cardPng": "/know-thyself/cards/venus/librarian.png",
+      "lottieJson": "/know-thyself/lottie/venus/librarian.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "tile",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "cowgirl",
+      "deck": "venus",
+      "title": "The Cowgirl",
+      "tagline": "Untamed · Golden · Free",
+      "cardPng": "/know-thyself/cards/venus/cowgirl.png",
+      "lottieJson": "/know-thyself/lottie/venus/cowgirl.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "goth",
+      "deck": "venus",
+      "title": "The Goth",
+      "tagline": "Nocturnal · Velvet · Unapologetic",
+      "cardPng": "/know-thyself/cards/venus/goth.png",
+      "lottieJson": "/know-thyself/lottie/venus/goth.json",
+      "voxel": {
+        "preset": "vortex",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.92,
+        "swirl": 0.96,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "hippie",
+      "deck": "venus",
+      "title": "The Hippie",
+      "tagline": "Groovy · Sunlit · Open-Hearted",
+      "cardPng": "/know-thyself/cards/venus/hippie.png",
+      "lottieJson": "/know-thyself/lottie/venus/hippie.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "chroma",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "muse",
+      "deck": "venus",
+      "title": "The Muse",
+      "tagline": "Electric · Inspired · Untethered",
+      "cardPng": "/know-thyself/cards/venus/muse.png",
+      "lottieJson": "/know-thyself/lottie/venus/muse.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "queen",
+      "deck": "venus",
+      "title": "The Queen",
+      "tagline": "Sovereign · Gilded · Command",
+      "cardPng": "/know-thyself/cards/venus/queen.png",
+      "lottieJson": "/know-thyself/lottie/venus/queen.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "tomboy",
+      "deck": "venus",
+      "title": "The Tomboy",
+      "tagline": "Kinetic · Fearless · Playful",
+      "cardPng": "/know-thyself/cards/venus/tomboy.png",
+      "lottieJson": "/know-thyself/lottie/venus/tomboy.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "tile",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "siren",
+      "deck": "venus",
+      "title": "The Siren",
+      "tagline": "Alluring · Oceanic · Mythic",
+      "cardPng": "/know-thyself/cards/venus/siren.png",
+      "lottieJson": "/know-thyself/lottie/venus/siren.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "rebel",
+      "deck": "venus",
+      "title": "The Rebel",
+      "tagline": "Defiant · Sharp · Electric",
+      "cardPng": "/know-thyself/cards/venus/rebel.png",
+      "lottieJson": "/know-thyself/lottie/venus/rebel.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "mother-goddess",
+      "deck": "venus",
+      "title": "The Mother Goddess",
+      "tagline": "Generous · Rooted · Radiant",
+      "cardPng": "/know-thyself/cards/venus/mother-goddess.png",
+      "lottieJson": "/know-thyself/lottie/venus/mother-goddess.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "pirate",
+      "deck": "mars",
+      "title": "The Pirate",
+      "tagline": "Dashing · Bold · Uncharted",
+      "cardPng": "/know-thyself/cards/mars/pirate.png",
+      "lottieJson": "/know-thyself/lottie/mars/pirate.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "vampire",
+      "deck": "mars",
+      "title": "The Vampire",
+      "tagline": "Velvet · Theatrical · Immortal",
+      "cardPng": "/know-thyself/cards/mars/vampire.png",
+      "lottieJson": "/know-thyself/lottie/mars/vampire.json",
+      "voxel": {
+        "preset": "vortex",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.92,
+        "swirl": 0.96,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "lumberjack",
+      "deck": "mars",
+      "title": "The Lumberjack",
+      "tagline": "Grounded · Warm · Tactile",
+      "cardPng": "/know-thyself/cards/mars/lumberjack.png",
+      "lottieJson": "/know-thyself/lottie/mars/lumberjack.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "tile",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "viking",
+      "deck": "mars",
+      "title": "The Viking",
+      "tagline": "Mythic · Storm-Forged · Fearless",
+      "cardPng": "/know-thyself/cards/mars/viking.png",
+      "lottieJson": "/know-thyself/lottie/mars/viking.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "cowboy",
+      "deck": "mars",
+      "title": "The Cowboy",
+      "tagline": "Cinematic · Laconic · Free",
+      "cardPng": "/know-thyself/cards/mars/cowboy.png",
+      "lottieJson": "/know-thyself/lottie/mars/cowboy.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "knight",
+      "deck": "mars",
+      "title": "The Knight",
+      "tagline": "Chivalrous · Steadfast · Protective",
+      "cardPng": "/know-thyself/cards/mars/knight.png",
+      "lottieJson": "/know-thyself/lottie/mars/knight.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "prince",
+      "deck": "mars",
+      "title": "The Prince",
+      "tagline": "Romantic · Velvet · Charmed",
+      "cardPng": "/know-thyself/cards/mars/prince.png",
+      "lottieJson": "/know-thyself/lottie/mars/prince.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "werewolf",
+      "deck": "mars",
+      "title": "The Werewolf",
+      "tagline": "Wild · Lunar · Untamed",
+      "cardPng": "/know-thyself/cards/mars/werewolf.png",
+      "lottieJson": "/know-thyself/lottie/mars/werewolf.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "rockstar",
+      "deck": "mars",
+      "title": "The Rockstar",
+      "tagline": "Electric · Magnetic · Loud",
+      "cardPng": "/know-thyself/cards/mars/rockstar.png",
+      "lottieJson": "/know-thyself/lottie/mars/rockstar.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 1.05,
+        "swirl": 0.82,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "professor",
+      "deck": "mars",
+      "title": "The Professor",
+      "tagline": "Observant · Cosmic · Wry",
+      "cardPng": "/know-thyself/cards/mars/professor.png",
+      "lottieJson": "/know-thyself/lottie/mars/professor.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "pill",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "warrior",
+      "deck": "mars",
+      "title": "The Warrior",
+      "tagline": "Composed · Precise · Resolute",
+      "cardPng": "/know-thyself/cards/mars/warrior.png",
+      "lottieJson": "/know-thyself/lottie/mars/warrior.json",
+      "voxel": {
+        "preset": "relief",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.18,
+        "motionWake": 0.8
+      }
+    },
+    {
+      "engine": "WebFlowEngine",
+      "version": "1.0.0",
+      "id": "poet",
+      "deck": "mars",
+      "title": "The Poet",
+      "tagline": "Replies in Stanzas · Cries at Adverts",
+      "cardPng": "/know-thyself/cards/mars/poet.png",
+      "lottieJson": "/know-thyself/lottie/mars/poet.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "bevel",
+        "resolution": 84,
+        "depthMode": "sculpt",
+        "depthScale": 1,
+        "gap": 0.1,
+        "specular": 0.78,
+        "tiltStrength": 0.72,
+        "autoKeyBackdrop": false
+      },
+      "fluid": {
+        "flowSpeed": 0.72,
+        "swirl": 0.44,
+        "linger": 0.78,
+        "stardust": 0.42,
+        "motionWake": 0.8
+      }
+    }
+  ],
+  "uiEmblems": [
+    {
+      "id": "consulting-stars",
+      "title": "Consulting the Stars",
+      "tagline": "Oracle Loading & Ritual Orbit",
+      "lottieJson": "/know-thyself/ui/consulting-stars.json",
+      "voxel": {
+        "preset": "vortex",
+        "shape": "bevel",
+        "resolution": 64,
+        "depthMode": "sculpt",
+        "motionWake": 0.85
+      }
+    },
+    {
+      "id": "deck-venus",
+      "title": "Venus Deck Emblem",
+      "tagline": "16 Feminine Archetypes",
+      "lottieJson": "/know-thyself/ui/deck-venus.json",
+      "voxel": {
+        "preset": "liquid-silk",
+        "shape": "pill",
+        "resolution": 64,
+        "depthMode": "sculpt",
+        "motionWake": 0.85
+      }
+    },
+    {
+      "id": "deck-mars",
+      "title": "Mars Deck Emblem",
+      "tagline": "12 Masculine Archetypes",
+      "lottieJson": "/know-thyself/ui/deck-mars.json",
+      "voxel": {
+        "preset": "flowstate",
+        "shape": "bevel",
+        "resolution": 64,
+        "depthMode": "sculpt",
+        "motionWake": 0.85
+      }
+    },
+    {
+      "id": "deck-both",
+      "title": "Both Decks Union",
+      "tagline": "28 Living Archetypes",
+      "lottieJson": "/know-thyself/ui/deck-both.json",
+      "voxel": {
+        "preset": "vortex",
+        "shape": "tile",
+        "resolution": 64,
+        "depthMode": "sculpt",
+        "motionWake": 0.85
+      }
+    }
+  ]
+}

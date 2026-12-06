@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "librarian",
+  "deck": "venus",
+  "title": "The Librarian",
+  "tagline": "Curious · Poetic · Knowing",
+  "cardPng": "/know-thyself/cards/venus/librarian.png",
+  "lottieJson": "/know-thyself/lottie/venus/librarian.json",
+  "voxel": {
+    "preset": "relief",
+    "shape": "tile",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.72,
+    "swirl": 0.44,
+    "linger": 0.78,
+    "stardust": 0.18,
+    "motionWake": 0.8
+  }
+}

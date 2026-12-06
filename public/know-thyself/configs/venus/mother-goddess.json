@@ -1,0 +1,28 @@
+{
+  "engine": "WebFlowEngine",
+  "version": "1.0.0",
+  "id": "mother-goddess",
+  "deck": "venus",
+  "title": "The Mother Goddess",
+  "tagline": "Generous · Rooted · Radiant",
+  "cardPng": "/know-thyself/cards/venus/mother-goddess.png",
+  "lottieJson": "/know-thyself/lottie/venus/mother-goddess.json",
+  "voxel": {
+    "preset": "liquid-silk",
+    "shape": "pill",
+    "resolution": 84,
+    "depthMode": "sculpt",
+    "depthScale": 1,
+    "gap": 0.1,
+    "specular": 0.78,
+    "tiltStrength": 0.72,
+    "autoKeyBackdrop": false
+  },
+  "fluid": {
+    "flowSpeed": 0.72,
+    "swirl": 0.44,
+    "linger": 0.78,
+    "stardust": 0.42,
+    "motionWake": 0.8
+  }
+}
